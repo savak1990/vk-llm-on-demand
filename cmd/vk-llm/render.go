@@ -33,6 +33,10 @@ func renderStatus(w io.Writer, doc statusDoc) {
 	}
 	_, _ = fmt.Fprintf(tw, "Ready\t%s\n", readyStr)
 
+	if t := doc.Throughput; t != nil {
+		_, _ = fmt.Fprintf(tw, "Speed\t%.1f tok/s generation, %.0f tok/s prompt\n", t.GeneratedTokensPerSecond, t.PromptTokensPerSecond)
+	}
+
 	switch {
 	case doc.Instance == nil:
 		_, _ = fmt.Fprintf(tw, "Price\t—\n")

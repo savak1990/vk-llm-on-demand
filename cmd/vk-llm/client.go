@@ -51,6 +51,10 @@ type statusDoc struct {
 			EstimatedDownloadUSD     float64 `json:"estimatedDownloadUSD"`
 		} `json:"selection"`
 	} `json:"cost"`
+	Throughput *struct {
+		GeneratedTokensPerSecond float64 `json:"generatedTokensPerSecond"`
+		PromptTokensPerSecond    float64 `json:"promptTokensPerSecond"`
+	} `json:"throughput"`
 	Unavailable    string     `json:"unavailable"`
 	NextCreateAt   *time.Time `json:"nextCreateAt"`
 	InstallationID string     `json:"installationId"`

@@ -25,8 +25,14 @@ type Worker interface {
 	WorkerKey(workerSeed []byte, installationID string, gen int64) string
 	BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest
 	Probe(ctx context.Context, rt http.RoundTripper, key, alias string) (ProbeStatus, error)
-	Scrape(ctx context.Context, rt http.RoundTripper) error
+	Scrape(ctx context.Context, rt http.RoundTripper) (Throughput, error)
 	Progress(ctx context.Context, exec func(context.Context, string) ([]byte, error)) (DownloadProgress, error)
+}
+
+// Throughput is the worker's average tokens per second since llama-server started.
+type Throughput struct {
+	GeneratedTokensPerSecond float64
+	PromptTokensPerSecond    float64
 }
 
 // DownloadProgress mirrors worker.Progress so this package does not import internal/worker.

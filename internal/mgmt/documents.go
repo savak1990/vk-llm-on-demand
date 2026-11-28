@@ -29,6 +29,11 @@ type progressDoc struct {
 	WorkerStages    []string `json:"workerStages,omitempty"`
 }
 
+type throughputDoc struct {
+	GeneratedTokensPerSecond float64 `json:"generatedTokensPerSecond"`
+	PromptTokensPerSecond    float64 `json:"promptTokensPerSecond"`
+}
+
 type modelDoc struct {
 	Alias       string `json:"alias"`
 	ContextSize int    `json:"contextSize"`
@@ -82,6 +87,7 @@ type statusDocument struct {
 	Result                   string           `json:"result,omitempty"`
 	Progress                 *progressDoc     `json:"progress,omitempty"`
 	CacheVolumes             []cacheVolumeDoc `json:"cacheVolumes,omitempty"`
+	Throughput               *throughputDoc   `json:"throughput,omitempty"`
 }
 
 type costDocument struct {
@@ -122,6 +128,9 @@ func buildStatusDocument(snap controller.Snapshot, cfg config.Mgmt, now time.Tim
 		doc.Progress = &progressDoc{
 			DownloadedBytes: snap.DownloadedBytes, ModelBytes: snap.ModelBytes, WorkerStages: snap.WorkerStages,
 		}
+	}
+	if t := snap.Throughput; t != nil {
+		doc.Throughput = &throughputDoc{GeneratedTokensPerSecond: t.GeneratedTokensPerSecond, PromptTokensPerSecond: t.PromptTokensPerSecond}
 	}
 	for _, v := range snap.CacheVolumes {
 		doc.CacheVolumes = append(doc.CacheVolumes, cacheVolumeDoc{MachineID: v.MachineID, State: v.State, ExpiresAt: v.ExpiresAt})

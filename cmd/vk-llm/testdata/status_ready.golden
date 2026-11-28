@@ -3,6 +3,7 @@ State             READY
 GPU               RTX 4090
 Model             qwen-35b (32768 tokens per session)
 Ready             yes
+Speed             41.8 tok/s generation, 1250 tok/s prompt
 Price             $0.71/h
 Uptime            30m30s
 Est. cost         $0.50 this instance, $10.00 / $30.00 this month (estimate)

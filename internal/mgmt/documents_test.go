@@ -221,3 +221,16 @@ func TestBuildRentalsDocumentNewestFirst(t *testing.T) {
 		t.Fatal("buildRentalsDocument changed the snapshot")
 	}
 }
+
+func TestStatusDocumentThroughput(t *testing.T) {
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	snap := controller.Snapshot{Public: "READY", Throughput: &controller.Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}}
+	raw, _ := json.Marshal(buildStatusDocument(snap, config.Mgmt{}, now))
+	if want := `"throughput":{"generatedTokensPerSecond":41.8,"promptTokensPerSecond":1250}`; !strings.Contains(string(raw), want) {
+		t.Fatalf("doc = %s, want it to contain %s", raw, want)
+	}
+	raw, _ = json.Marshal(buildStatusDocument(controller.Snapshot{Public: "STOPPED"}, config.Mgmt{}, now))
+	if strings.Contains(string(raw), "throughput") {
+		t.Fatalf("doc = %s, want no throughput", raw)
+	}
+}

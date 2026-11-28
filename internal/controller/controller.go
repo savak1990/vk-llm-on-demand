@@ -82,6 +82,7 @@ type Snapshot struct {
 	IdleDeadline            *time.Time
 
 	Ready             bool
+	Throughput        *Throughput
 	Uptime            time.Duration
 	UntilIdleShutdown time.Duration
 
@@ -184,6 +185,10 @@ type Controller struct {
 	progress        DownloadProgress
 	progressGen     int64
 	progressReading atomic.Bool // single-flights readProgress across overlapping Loading polls
+
+	throughputMu  sync.Mutex
+	throughput    Throughput
+	throughputGen int64
 
 	workerStagesMu sync.Mutex
 	workerStages   *workerStages

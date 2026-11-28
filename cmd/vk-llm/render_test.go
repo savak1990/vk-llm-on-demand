@@ -84,6 +84,7 @@ func TestStatusGolden(t *testing.T) {
 				"lastInferenceFinishedAt": "2026-11-11T10:25:00Z",
 				"secondsUntilIdleShutdown": 1800,
 				"cost": {"estimatedInstanceUSD": 0.5, "estimatedMonthUSD": 10, "budgetMonthUSD": 30},
+				"throughput": {"generatedTokensPerSecond": 41.83, "promptTokensPerSecond": 1250.4},
 				"unavailable": ""
 			}`),
 		},
