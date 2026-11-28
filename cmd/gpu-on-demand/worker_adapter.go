@@ -62,7 +62,12 @@ func (a *workerAdapter) Progress(ctx context.Context, exec func(context.Context,
 	if err != nil {
 		return controller.DownloadProgress{}, err
 	}
-	return controller.DownloadProgress{Bytes: p.Bytes, Stages: p.Stages, Times: p.Times}, nil
+	return controller.DownloadProgress{
+		Bytes: p.Bytes, Stages: p.Stages, Times: p.Times,
+		VRAMUsedMiB: p.VRAMUsedMiB, VRAMTotalMiB: p.VRAMTotalMiB,
+		ModelBufMiB: p.ModelBufMiB, KVBufMiB: p.KVBufMiB, ComputeBufMiB: p.ComputeBufMiB,
+		LoadLog: p.LoadLog,
+	}, nil
 }
 
 // Scrape uses the lifetime counters, not llama-server's per-second gauges:

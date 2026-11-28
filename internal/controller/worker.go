@@ -38,7 +38,10 @@ type Throughput struct {
 
 // DownloadProgress mirrors worker.Progress so this package does not import internal/worker.
 type DownloadProgress struct {
-	Bytes  int64
-	Stages []string
-	Times  map[string]time.Time
+	Bytes                                int64
+	Stages                               []string
+	Times                                map[string]time.Time
+	VRAMUsedMiB, VRAMTotalMiB            int
+	ModelBufMiB, KVBufMiB, ComputeBufMiB int
+	LoadLog                              []string
 }
