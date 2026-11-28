@@ -10,14 +10,15 @@ import (
 )
 
 type rentalDoc struct {
-	Gen          int64            `json:"gen"`
-	StartedAt    time.Time        `json:"startedAt"`
-	ReadyAt      *time.Time       `json:"readyAt"`
-	Outcome      string           `json:"outcome"`
-	Geo          string           `json:"geo"`
-	DPH          float64          `json:"dph"`
-	Stages       map[string]int64 `json:"stages"`
-	DownloadMBps float64          `json:"downloadMBps"`
+	Gen             int64            `json:"gen"`
+	StartedAt       time.Time        `json:"startedAt"`
+	ReadyAt         *time.Time       `json:"readyAt"`
+	Outcome         string           `json:"outcome"`
+	Geo             string           `json:"geo"`
+	DPH             float64          `json:"dph"`
+	Stages          map[string]int64 `json:"stages"`
+	DownloadMBps    float64          `json:"downloadMBps"`
+	TokensPerSecond float64          `json:"tokensPerSecond"`
 }
 
 type rentalsDoc struct {
@@ -49,7 +50,7 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tWHERE\t$/H\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tOUTCOME")
+	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tWHERE\t$/H\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tTOK/S\tOUTCOME")
 	for _, r := range rentals {
 		download := stageMMSS(r.Stages, "download")
 		if download != "-" && r.DownloadMBps > 0 {
@@ -59,13 +60,17 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		if r.ReadyAt != nil {
 			total = mmss(int64(r.ReadyAt.Sub(r.StartedAt).Round(time.Second) / time.Second))
 		}
+		speed := "-"
+		if r.TokensPerSecond > 0 {
+			speed = fmt.Sprintf("%.1f", r.TokensPerSecond)
+		}
 		outcome := r.Outcome
 		if outcome == "" {
 			outcome = "starting"
 		}
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%.3f\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%.3f\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, r.DPH,
-			stageMMSS(r.Stages, "boot"), download, stageMMSS(r.Stages, "load"), total, outcome)
+			stageMMSS(r.Stages, "boot"), download, stageMMSS(r.Stages, "load"), total, speed, outcome)
 	}
 	_ = tw.Flush()
 }

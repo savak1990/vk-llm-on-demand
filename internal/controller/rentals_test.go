@@ -330,6 +330,32 @@ func TestRentalEndMergesWorkerStages(t *testing.T) {
 	}
 }
 
+func TestRentalEndRecordsTokensPerSecond(t *testing.T) {
+	d, _ := store.NewDocument("iid")
+	d.Generation = 5
+	d.Instance = &store.Instance{State: Destroying.String(), ProviderID: "9"}
+	d.Rentals = []store.Rental{{Gen: 5, Outcome: "ready"}}
+	var ch rentalChange
+	in := rentalInput{now: rentalT0, tokensPerSecond: 41.83}
+	if err := withRental(func(d *store.Document) error { d.Instance = nil; return nil }, in, &ch)(&d); err != nil {
+		t.Fatalf("mutate: %v", err)
+	}
+	if got := d.Rentals[0].TokensPerSecond; got != 41.8 {
+		t.Fatalf("TokensPerSecond = %v, want 41.8", got)
+	}
+}
+
+func TestTokensPerSecondForOnlyMatchesItsGeneration(t *testing.T) {
+	c, _, _, _, _ := newTestController(t)
+	c.throughput, c.throughputGen = Throughput{GeneratedTokensPerSecond: 41.8}, 3
+	if got := c.tokensPerSecondFor(3); got != 41.8 {
+		t.Fatalf("gen 3: %v, want 41.8", got)
+	}
+	if got := c.tokensPerSecondFor(4); got != 0 {
+		t.Fatalf("gen 4: %v, want 0", got)
+	}
+}
+
 func TestRentalCostIgnoresStorageEntryOfSameGen(t *testing.T) {
 	d, _ := store.NewDocument("iid")
 	d.Generation = 6

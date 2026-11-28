@@ -65,6 +65,7 @@ type Rental struct {
 	ModelBytes         int64            `json:"modelBytes,omitempty"`
 	Stages             map[string]int64 `json:"stages,omitempty"`
 	DownloadMBps       float64          `json:"downloadMBps,omitempty"`
+	TokensPerSecond    float64          `json:"tokensPerSecond,omitempty"`
 	CostUSD            float64          `json:"costUSD,omitempty"`
 	Cache              string           `json:"cache,omitempty"`
 }

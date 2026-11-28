@@ -9,10 +9,11 @@ import (
 )
 
 type rentalInput struct {
-	now         time.Time
-	searchStart time.Time
-	outcome     string
-	worker      *workerStages
+	now             time.Time
+	searchStart     time.Time
+	outcome         string
+	worker          *workerStages
+	tokensPerSecond float64
 }
 
 type workerStages struct {
@@ -131,6 +132,9 @@ func endRental(d *store.Document, r *store.Rental, in rentalInput) {
 		}
 		r.DownloadMBps = w.mbps
 	}
+	if in.tokensPerSecond > 0 {
+		r.TokensPerSecond = math.Round(in.tokensPerSecond*10) / 10
+	}
 }
 
 func markStage(r *store.Rental, stage string, now time.Time) rentalChange {
@@ -189,6 +193,15 @@ func summarizeWorkerStages(times map[string]time.Time, modelBytes int64) (map[st
 		}
 	}
 	return stages, mbps
+}
+
+func (c *Controller) tokensPerSecondFor(gen int64) float64 {
+	c.throughputMu.Lock()
+	defer c.throughputMu.Unlock()
+	if c.throughputGen != gen {
+		return 0
+	}
+	return c.throughput.GeneratedTokensPerSecond
 }
 
 func (c *Controller) workerStagesFor(gen int64) *workerStages {

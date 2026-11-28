@@ -115,7 +115,8 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 
 	outcome, outcomeOK := provisionOutcome(state, next, ev)
 	var change rentalChange
-	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation)}
+	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation),
+		tokensPerSecond: c.tokensPerSecondFor(doc.Generation)}
 
 	if mutate != nil {
 		committed, txErr := store.Transition(ctx, c.deps.Store, c.flushAndRun(withRental(withCache(mutate, now, c.deps.Config.Cache.Retention), in, &change)))
