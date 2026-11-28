@@ -33,7 +33,7 @@ type SelectionConfig struct {
 	MaxDownload   time.Duration
 }
 
-const defaultProfiles = `[{"slots":4,"contextPerSlot":131072,"kvCacheType":"q8_0"}]`
+const defaultProfiles = `[{"slots":2,"contextPerSlot":131072,"kvCacheType":"q8_0"}]`
 
 var defaultGPUAllowList = []string{
 	"A100 PCIE", "A100 SXM4", "H100 PCIE", "H100 SXM", "H100 NVL", "L40S", "L40",
@@ -86,8 +86,8 @@ func loadModel() (ModelConfig, error) {
 			p.Cache = "any"
 		}
 		switch {
-		case p.Slots < 1 || p.Slots > 4:
-			return ModelConfig{}, fmt.Errorf("config: profile %d: slots must be 1 to 4, got %d", i, p.Slots)
+		case p.Slots < 1 || p.Slots > 2:
+			return ModelConfig{}, fmt.Errorf("config: profile %d: slots must be 1 to 2, got %d", i, p.Slots)
 		case p.ContextPerSlot < 1 || p.ContextPerSlot > m.MaxContext:
 			return ModelConfig{}, fmt.Errorf("config: profile %d: contextPerSlot must be 1 to %d, got %d", i, m.MaxContext, p.ContextPerSlot)
 		case !kvCacheTypes[p.KVCacheType]:

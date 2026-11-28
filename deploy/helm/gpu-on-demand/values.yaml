@@ -94,7 +94,7 @@ config:
       overheadMiB: 1536
     # Tried in order; the first profile with an offer under the hourly cap wins.
     profiles:
-      - { slots: 4, contextPerSlot: 131072, kvCacheType: q8_0 }
+      - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
     generationTimeout: 10m
   worker:
     image: ""

@@ -59,7 +59,7 @@
                 "required": ["slots", "contextPerSlot", "kvCacheType"],
                 "additionalProperties": false,
                 "properties": {
-                  "slots": { "type": "integer", "minimum": 1, "maximum": 4 },
+                  "slots": { "type": "integer", "minimum": 1, "maximum": 2 },
                   "contextPerSlot": { "type": "integer", "minimum": 1 },
                   "kvCacheType": { "type": "string", "enum": ["f16", "q8_0", "q4_0"] },
                   "cache": { "type": "string", "enum": ["any", "hit", "cacheable"] }

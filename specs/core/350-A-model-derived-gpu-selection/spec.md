@@ -13,7 +13,8 @@ operator. All three design sections were agreed in chat. Decisions are in
 [ADR 0024](../../../docs/adr/0024-gpu-requirements-derived-from-model-profiles.md)
 (Proposed). The operator moved this spec ahead of
 [CORE-330](../330-P-interruptible-bid-rentals/spec.md); CORE-330 then
-reprices the ranked list that this spec builds.
+reprices the ranked list that this spec builds. On 2026-11-28 the operator
+limited every profile to 2 slots.
 
 **Complexity:** L
 **Risk:** medium — a VRAM estimate that is too low fails the load; a filter that is too wide rents a slow or broken card
@@ -63,14 +64,14 @@ cache types, and a cache of more than one model.
 | `config.model.vram.kvBytesPerTokenF16` | `VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16` | required | `32768` (estimate) |
 | `config.model.vram.perSlotMiB` | `VKLLM_MODEL_VRAM_PER_SLOT_MIB` | `0` | `160` (estimate) |
 | `config.model.vram.overheadMiB` | `VKLLM_MODEL_VRAM_OVERHEAD_MIB` | `1536` | `1536` |
-| `config.model.profiles` | `VKLLM_MODEL_PROFILES` (JSON) | one profile `{4, 131072, q8_0, any}` | see below |
+| `config.model.profiles` | `VKLLM_MODEL_PROFILES` (JSON) | one profile `{2, 131072, q8_0, any}` | see below |
 | `config.selection.gpuAllowList` | `VKLLM_SELECTION_GPU_ALLOW_LIST` (comma list) | see below | default |
 | `config.selection.vramMarginMiB` | `VKLLM_SELECTION_VRAM_MARGIN_MIB` | `2048` | default |
 | `config.selection.maxDownload` | `VKLLM_SELECTION_MAX_DOWNLOAD` | `10m` | default |
 | `config.lifecycle.safety.maxHourlyPriceUSD` | unchanged | `0.70` (was `0.80`) | default |
 
 A profile is `{slots, contextPerSlot, kvCacheType, cache}`:
-`slots` 1 to 4, `contextPerSlot` 1 to `maxContext`, `kvCacheType` in
+`slots` 1 to 2, `contextPerSlot` 1 to `maxContext`, `kvCacheType` in
 {`f16`, `q8_0`, `q4_0`} for both K and V, `cache` in {`any`, `hit`,
 `cacheable`} (default `any`). The list holds 1 to 4 profiles.
 
@@ -78,9 +79,8 @@ Lab profiles:
 
 ```yaml
 profiles:
-  - { slots: 4, contextPerSlot: 262144, kvCacheType: q8_0 }
   - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
-  - { slots: 4, contextPerSlot: 131072, kvCacheType: q8_0 }
+  - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
 ```
 
 Default allow-list: `A100 PCIE`, `A100 SXM4`, `H100 PCIE`, `H100 SXM`,
@@ -118,9 +118,8 @@ A100 PCIE):
 
 | Profile | needMiB | Cards that fit |
 |---|---|---|
-| 4 × 262144 q8_0 | 48164 | all of the above |
 | 2 × 262144 q8_0 | 39140 | all of the above |
-| 4 × 131072 q8_0 | 39460 | all of the above |
+| 2 × 131072 q8_0 | 34788 | all of the above |
 
 ### Search (`dispatchSearch`)
 
@@ -212,7 +211,7 @@ behavior.
 - Management status `model` shows the alias and, when an instance
   exists, its profile and `gpuRamMiB`; with no instance it lists the
   configured profiles.
-- `vk-llm status`: `profile 4 × 262144 q8_0 on RTX PRO 5000 (72 GB)`.
+- `vk-llm status`: `profile 2 × 262144 q8_0 on RTX PRO 5000 (72 GB)`.
 - `vk-llm rentals`: profile, `needMiB` and `vramUsedMiB` per rental.
 - `offer_choice` log: the chosen profile, and for every profile tried
   either its candidate count or the reason it had none (`vram`, `cache`,

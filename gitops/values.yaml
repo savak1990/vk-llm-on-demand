@@ -33,7 +33,7 @@ model:
   sha256: d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da
   # contextSize, parallel and the two cache types go away with the chart version that reads profiles instead.
   contextSize: 131072
-  parallel: 4
+  parallel: 2
   kCacheType: q8_0
   vCacheType: q8_0
 
@@ -43,9 +43,8 @@ model:
     perSlotMiB: 160
     overheadMiB: 1536
   profiles:
-    - { slots: 4, contextPerSlot: 262144, kvCacheType: q8_0 }
     - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
-    - { slots: 4, contextPerSlot: 131072, kvCacheType: q8_0 }
+    - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
 # Vast.ai gpu_name, exact string. 48 GB, same generation as L40S, cheaper median price.
 gpu: RTX 6000Ada
 
