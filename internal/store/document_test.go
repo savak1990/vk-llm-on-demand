@@ -104,3 +104,37 @@ func TestCacheRoundTripAndNullCompat(t *testing.T) {
 		t.Fatalf("round trip = %+v, %v", got.Cache, err)
 	}
 }
+
+func TestProfileFieldsRoundTripAndOmit(t *testing.T) {
+	d, _ := NewDocument("iid")
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"pairDenylist", "vramFloors", "serverFailedInRow"} {
+		if strings.Contains(string(b), k) {
+			t.Fatalf("empty %s serialized: %s", k, b)
+		}
+	}
+	p := Profile{Slots: 4, ContextPerSlot: 262144, KVCacheType: "q8_0", Cache: "any", NeedMiB: 48164, EstimateMiB: 46116, GPURAMMiB: 49140}
+	if p.Key() != "4x262144-q8_0" {
+		t.Fatalf("Key = %q", p.Key())
+	}
+	until := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	d.Instance = &Instance{Profile: &p, Offer: Offer{GPURAMMiB: 49140, GPUMemBwGBps: 763, DLPerf: 113}}
+	d.PairDenylist = []PairDeny{{ProfileKey: p.Key(), GPUName: "RTX 6000Ada", GPURAMMiB: 49140, Until: until}}
+	d.VramFloors = []VramFloor{{ProfileKey: p.Key(), MinGPURAMMiB: 49141, Until: until}}
+	d.ServerFailedInRow = 1
+	d.Rentals = []Rental{{Gen: 1, Profile: &p, VRAMUsedMiB: 45000, VRAMTotalMiB: 49140, KVBufMiB: 8704, TokensPerSecond: 61.5}}
+	b, err = json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Document
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if *back.Instance.Profile != p || back.VramFloors[0].MinGPURAMMiB != 49141 || back.Rentals[0].KVBufMiB != 8704 || back.ServerFailedInRow != 1 {
+		t.Fatalf("round trip lost fields: %s", b)
+	}
+}

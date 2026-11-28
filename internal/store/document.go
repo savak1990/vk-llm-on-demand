@@ -13,21 +13,51 @@ const (
 	DesiredStopped = "STOPPED"
 )
 
+type Profile struct {
+	Slots          int    `json:"slots"`
+	ContextPerSlot int    `json:"contextPerSlot"`
+	KVCacheType    string `json:"kvCacheType"`
+	Cache          string `json:"cache,omitempty"`
+	NeedMiB        int    `json:"needMiB"`     // with the margin and any live floor
+	EstimateMiB    int    `json:"estimateMiB"` // the formula without the margin
+	GPURAMMiB      int    `json:"gpuRamMiB"`   // the rented card's reported VRAM
+}
+
+func (p Profile) Key() string {
+	return fmt.Sprintf("%dx%d-%s", p.Slots, p.ContextPerSlot, p.KVCacheType)
+}
+
+type PairDeny struct {
+	ProfileKey string    `json:"profileKey"`
+	GPUName    string    `json:"gpuName"`
+	GPURAMMiB  int       `json:"gpuRamMiB"`
+	Until      time.Time `json:"until"`
+}
+
+type VramFloor struct {
+	ProfileKey   string    `json:"profileKey"`
+	MinGPURAMMiB int       `json:"minGpuRamMiB"`
+	Until        time.Time `json:"until"`
+}
+
 type Document struct {
-	SchemaVersion    int         `json:"schemaVersion"`
-	InstallationID   string      `json:"installationId"`
-	Generation       int64       `json:"generation"`
-	Desired          string      `json:"desired"`
-	Instance         *Instance   `json:"instance"`
-	Ops              []Op        `json:"ops"`
-	AttemptsThisHour Attempts    `json:"attemptsThisHour"`
-	Ledger           Ledger      `json:"ledger"`
-	MachineDenylist  []DenyEntry `json:"machineDenylist"`
-	Cache            *CacheState `json:"cache"`
-	BudgetMonthUSD   *float64    `json:"budgetMonthUsd,omitempty"`
-	StartOrigin      string      `json:"startOrigin,omitempty"`
-	Rentals          []Rental    `json:"rentals,omitempty"`
-	RefusedInRow     int         `json:"refusedInRow,omitempty"`
+	SchemaVersion     int         `json:"schemaVersion"`
+	InstallationID    string      `json:"installationId"`
+	Generation        int64       `json:"generation"`
+	Desired           string      `json:"desired"`
+	Instance          *Instance   `json:"instance"`
+	Ops               []Op        `json:"ops"`
+	AttemptsThisHour  Attempts    `json:"attemptsThisHour"`
+	Ledger            Ledger      `json:"ledger"`
+	MachineDenylist   []DenyEntry `json:"machineDenylist"`
+	Cache             *CacheState `json:"cache"`
+	BudgetMonthUSD    *float64    `json:"budgetMonthUsd,omitempty"`
+	StartOrigin       string      `json:"startOrigin,omitempty"`
+	Rentals           []Rental    `json:"rentals,omitempty"`
+	RefusedInRow      int         `json:"refusedInRow,omitempty"`
+	PairDenylist      []PairDeny  `json:"pairDenylist,omitempty"`
+	VramFloors        []VramFloor `json:"vramFloors,omitempty"`
+	ServerFailedInRow int         `json:"serverFailedInRow,omitempty"`
 }
 
 type Instance struct {
@@ -44,6 +74,7 @@ type Instance struct {
 	IdleDeadline            *time.Time `json:"idleDeadline"`
 	LastError               string     `json:"lastError"`
 	Cache                   string     `json:"cache,omitempty"`
+	Profile                 *Profile   `json:"profile,omitempty"`
 }
 
 // Rental is the record of one start. MarkAt is the controller-clock time
@@ -68,16 +99,27 @@ type Rental struct {
 	TokensPerSecond    float64          `json:"tokensPerSecond,omitempty"`
 	CostUSD            float64          `json:"costUSD,omitempty"`
 	Cache              string           `json:"cache,omitempty"`
+	Profile            *Profile         `json:"profile,omitempty"`
+	VRAMUsedMiB        int              `json:"vramUsedMiB,omitempty"`
+	VRAMTotalMiB       int              `json:"vramTotalMiB,omitempty"`
+	ModelBufMiB        int              `json:"modelBufMiB,omitempty"`
+	KVBufMiB           int              `json:"kvBufMiB,omitempty"`
+	ComputeBufMiB      int              `json:"computeBufMiB,omitempty"`
+	GPUMemBwGBps       float64          `json:"gpuMemBwGBps,omitempty"`
+	DLPerf             float64          `json:"dlperf,omitempty"`
 }
 
 type Offer struct {
-	MachineID int64          `json:"machineId"`
-	GPU       string         `json:"gpu"`
-	DPH       float64        `json:"dph"`
-	InetDown  float64        `json:"inetDown"`
-	Geo       string         `json:"geo,omitempty"`
-	Prices    *OfferPrices   `json:"prices,omitempty"`
-	Estimate  *OfferEstimate `json:"estimate,omitempty"`
+	MachineID    int64          `json:"machineId"`
+	GPU          string         `json:"gpu"`
+	DPH          float64        `json:"dph"`
+	InetDown     float64        `json:"inetDown"`
+	Geo          string         `json:"geo,omitempty"`
+	Prices       *OfferPrices   `json:"prices,omitempty"`
+	Estimate     *OfferEstimate `json:"estimate,omitempty"`
+	GPURAMMiB    int            `json:"gpuRamMiB,omitempty"`
+	GPUMemBwGBps float64        `json:"gpuMemBwGBps,omitempty"`
+	DLPerf       float64        `json:"dlperf,omitempty"`
 }
 
 type OfferPrices struct {
