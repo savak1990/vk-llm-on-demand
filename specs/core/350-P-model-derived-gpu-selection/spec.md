@@ -1,0 +1,293 @@
+---
+id: "CORE-350"
+status: "DRAFT"
+updated: "2026-11-28"
+depends_on: ["CORE-020", "CORE-050", "CORE-070", "CORE-100", "CORE-180", "CORE-210", "CORE-300", "CORE-310"]
+adrs: ["0024", "0005", "0014", "0018", "0022", "0023"]
+---
+
+# 350 — GPU requirements derived from the model and a list of profiles
+
+**Status note:** DRAFT, written 2026-11-28 after a design session with the
+operator. All three design sections were agreed in chat. Decisions are in
+[ADR 0024](../../../docs/adr/0024-gpu-requirements-derived-from-model-profiles.md)
+(Proposed). The operator moved this spec ahead of
+[CORE-330](../330-P-interruptible-bid-rentals/spec.md); CORE-330 then
+reprices the ranked list that this spec builds.
+
+**Complexity:** L
+**Risk:** medium — a VRAM estimate that is too low fails the load; a filter that is too wide rents a slow or broken card
+**Estimated effort:** 2 to 3 days
+**Recommended model:** standard
+**Depends on:** [CORE-020](../020-D-vastai-provider-client/spec.md), [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-070](../070-D-worker-runtime/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-180](../180-D-persistent-volume-cache/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-300](../300-A-concurrent-sessions-kv-cache/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md)
+
+## Problem
+
+The search asks Vast for one GPU name (`RTX 6000Ada`) and the worker runs
+one fixed profile (4 × 131072, q8_0). On 2026-11-27 an RTX PRO 5000 72 GB
+cost $0.56/h against $0.64/h for the RTX 6000 Ada, and an A100 80 GB cost
+$0.82/h. The controller saw neither. Extra VRAM could also hold a longer
+context, but nothing sizes the profile to the card.
+
+## Outcome
+
+The operator configures the model, its VRAM constants and an ordered list
+of profiles. Each start derives the VRAM need of every profile, searches
+the GPU allow-list for cards with that much VRAM, and rents the cheapest
+offer of the first profile that has one, inside the $0.70/h cap. The
+worker runs that profile, and the rental record shows the estimated and
+the real VRAM.
+
+## Scope
+
+Includes: model and selection config, the VRAM formula, the search body,
+the profile loop around the CORE-180 cache pick, the worker profile, the
+load log and VRAM markers, the pair denylist, the stop after two server
+failures, state and rental fields, status and CLI output, the $0.70
+default, and the gitops values.
+
+Excludes: more than one model file (a model ladder), split GGUF files,
+multi-GPU offers and CPU expert offload (CORE-290), ranking by
+performance (`dlperf`, bandwidth), bid prices (CORE-330), separate K and V
+cache types, and a cache of more than one model.
+
+## Design and contracts
+
+### Config
+
+| Chart key | Env | Default | Lab (`gitops/values.yaml`) |
+|---|---|---|---|
+| `config.model.url` | `VKLLM_MODEL_URL` | required | Inkling 2 Mini Q8_0, `resolve/<commit>/` |
+| `config.model.sha256` | `VKLLM_MODEL_SHA256` | required | `d57542f8…f45da` |
+| `config.model.maxContext` | `VKLLM_MODEL_MAX_CONTEXT` | required | `1048576` |
+| `config.model.vram.kvBytesPerTokenF16` | `VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16` | required | `32768` (estimate) |
+| `config.model.vram.perSlotMiB` | `VKLLM_MODEL_VRAM_PER_SLOT_MIB` | `0` | `160` (estimate) |
+| `config.model.vram.overheadMiB` | `VKLLM_MODEL_VRAM_OVERHEAD_MIB` | `1536` | `1536` |
+| `config.model.profiles` | `VKLLM_MODEL_PROFILES` (JSON) | one profile `{4, 131072, q8_0, any}` | see below |
+| `config.selection.gpuAllowList` | `VKLLM_SELECTION_GPU_ALLOW_LIST` (comma list) | see below | default |
+| `config.selection.vramMarginMiB` | `VKLLM_SELECTION_VRAM_MARGIN_MIB` | `2048` | default |
+| `config.selection.maxDownload` | `VKLLM_SELECTION_MAX_DOWNLOAD` | `10m` | default |
+| `config.lifecycle.safety.maxHourlyPriceUSD` | unchanged | `0.70` (was `0.80`) | default |
+
+A profile is `{slots, contextPerSlot, kvCacheType, cache}`:
+`slots` 1 to 4, `contextPerSlot` 1 to `maxContext`, `kvCacheType` in
+{`f16`, `q8_0`, `q4_0`} for both K and V, `cache` in {`any`, `hit`,
+`cacheable`} (default `any`). The list holds 1 to 4 profiles.
+
+Lab profiles:
+
+```yaml
+profiles:
+  - { slots: 4, contextPerSlot: 262144, kvCacheType: q8_0 }
+  - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
+  - { slots: 4, contextPerSlot: 131072, kvCacheType: q8_0 }
+```
+
+Default allow-list: `A100 PCIE`, `A100 SXM4`, `H100 PCIE`, `H100 SXM`,
+`H100 NVL`, `L40S`, `L40`, `RTX 6000Ada`, `RTX PRO 5000`,
+`RTX PRO 6000 WS`, `RTX PRO 6000 S`, `RTX PRO 6000 Max-Q`. Implementation
+step 1 checks each name against a live search. Left out on purpose:
+`GB10`, `CMP 170HX`, `RTX 4090`, `RTX A6000`, `A40`.
+
+Removed: `config.provider.filter.gpuName`, `config.model.contextSize`,
+`config.model.parallel`, `config.model.kCacheType`,
+`config.model.vCacheType`, and `gpu` in the gitops chart.
+
+Boot checks (the pod fails to start):
+
+1. Every profile is inside the bounds above.
+2. `maxDownload` + 5 min ≤ `startupTimeout`.
+3. The allow-list is not empty.
+
+### VRAM need
+
+```
+needMiB = ceil(fileBytes / 2^20)
+        + ceil(kvBytesPerTokenF16 × factor(kvCacheType) × contextPerSlot × slots / 2^20)
+        + perSlotMiB × slots + overheadMiB + vramMarginMiB
+factor: f16 = 1, q8_0 = 34/64, q4_0 = 18/64
+```
+
+`fileBytes` comes from the existing HEAD request
+(`internal/modelsize`). The formula is a pure function in
+`internal/offercost`.
+
+Lab values (estimates; Vast reports `gpu_ram` 49140 MiB for RTX 6000 Ada,
+48935 for RTX PRO 5000 48 GB, 73415 for RTX PRO 5000 72 GB, 81920 for
+A100 PCIE):
+
+| Profile | needMiB | Cards that fit |
+|---|---|---|
+| 4 × 262144 q8_0 | 48164 | all of the above |
+| 2 × 262144 q8_0 | 39140 | all of the above |
+| 4 × 131072 q8_0 | 39460 | all of the above |
+
+### Search (`dispatchSearch`)
+
+1. Compute `needMiB` for each profile.
+2. For each distinct `needMiB`, one `POST /api/v0/bundles/` with the
+   existing filters plus `gpu_name: {in: allowList}`,
+   `gpu_ram: {gte: needMiB}` and `order: [["dph_total", "asc"]]`.
+   `gpu_name eq` is no longer sent.
+3. Merge the results by offer ID. `provider.Offer` gains `GPURAMMiB`,
+   `GPUMemBwGBps` and `DLPerf`, decoded from `gpu_ram`, `gpu_mem_bw` and
+   `dlperf`. `Admit` also rejects an offer whose GPU name is not on the
+   allow-list.
+4. `offercost.Rank` once over the merged list (unchanged).
+5. Split `cacheChoice` into *gather* (the hit map, the seedable map and
+   the one volume search over every ranked machine) and *pick* (the
+   CORE-180 rules, unchanged).
+
+### Profile loop
+
+For each profile in list order:
+
+1. Candidates: ranked offers with `GPURAMMiB ≥ needMiB` whose
+   (profile key, GPU name, `GPURAMMiB`) pair is not denied. The profile
+   key is `<slots>x<contextPerSlot>-<kvCacheType>`.
+2. `cache: hit` keeps cached machines only; `cacheable` keeps cached and
+   seedable machines; `any` keeps all.
+3. Drop a candidate whose estimated download time is above
+   `maxDownload`, unless its machine is a cache hit.
+4. If candidates remain, the CORE-180 pick returns (offer, cache plan)
+   and the loop returns it with the profile. Otherwise try the next
+   profile.
+
+No profile with a candidate gives `EvNoOffer{no_offer}`, with today's
+cooldown. The chosen offer then passes today's gates (`AssertPrice`,
+budget, attempts) unchanged. A refused create (#79) denylists the machine
+and searches again, so the loop runs again without that machine.
+
+### Worker
+
+- `BuildCreate` takes the profile from `Instance.Profile`:
+  `CTX = contextPerSlot × slots`, `PARALLEL = slots`,
+  `K_CACHE_TYPE = V_CACHE_TYPE = kvCacheType`.
+- llama-server output goes to `/var/log/vkllm-load.log` until the line
+  that says the server is listening; nothing after that line is kept, so
+  no request text reaches the file.
+- At `server_healthy` the worker writes stage markers with the
+  `nvidia-smi` used and total MiB of GPU 0, and the model, KV and compute
+  buffer sizes from the load log.
+- On `fail_server` the worker writes the last 20 lines of the load log as
+  a stage marker, waits 60 s, then exits, so the next progress read sees
+  the failure.
+
+### State (`internal/store/document.go`, additive)
+
+- `Instance.Profile`: `slots`, `contextPerSlot`, `kvCacheType`, `cache`,
+  `needMiB`, `gpuRamMiB`. Written in the T5 CAS; recovery reads it.
+- `Rental`: the same profile fields, `vramUsedMiB`, `vramTotalMiB`,
+  `modelBufMiB`, `kvBufMiB`, `computeBufMiB`, `gpuMemBwGBps`, `dlperf`,
+  and `tokensPerSecond` (mean of `llamacpp:predicted_tokens_seconds`
+  samples while Ready).
+- `PairDenylist`: `{profileKey, gpuName, gpuRamMiB, until}`.
+- `ServerFailedInRow`: reset on Start and on Ready.
+
+### Server failure
+
+A create that becomes terminal before Ready, when the last progress read
+shows `fail_server` (or `server_spawn` without `server_healthy`), closes
+its op with `server_failed`, adds the pair to `PairDenylist` for 24 h and
+increments `ServerFailedInRow`. At 2 the controller writes desired
+`STOPPED` with reason `worker_failed`, and `lastError` carries the load
+log lines. `fail_download` and `fail_checksum` keep their behavior.
+
+### Status, CLI, logs, metrics
+
+- Management status `model` shows the alias and, when an instance
+  exists, its profile and `gpuRamMiB`; with no instance it lists the
+  configured profiles.
+- `vk-llm status`: `profile 4 × 262144 q8_0 on RTX PRO 5000 (72 GB)`.
+- `vk-llm rentals`: profile, `needMiB` and `vramUsedMiB` per rental.
+- `offer_choice` log: the chosen profile, and for every profile tried
+  either its candidate count or the reason it had none (`vram`, `cache`,
+  `download`, `denied`).
+- Metric `vkllm_vram_estimate_error_mib` (gauge, last rental):
+  `vramUsedMiB − (needMiB − vramMarginMiB)`.
+
+## Requirements
+
+- R1. The search MUST NOT send a GPU name filter other than
+  `gpu_name in` the allow-list, and MUST send `order` by `dph_total`
+  ascending (ADR 0024 §3, §6).
+- R2. An offer MUST NOT be chosen for a profile when its `gpu_ram` is
+  below the profile's `needMiB` (ADR 0024 §2).
+- R3. The first profile in list order with a candidate MUST win; inside
+  it, the CORE-180 pick MUST decide (ADR 0024 §4, ADR 0014).
+- R4. An offer whose estimated download is above `maxDownload` MUST NOT
+  be chosen unless its machine is a cache hit (ADR 0024 §5).
+- R5. `maxHourlyPriceUSD`, the budget, the attempt budget and the startup
+  deadline MUST apply unchanged to every profile (CLAUDE.md cost safety).
+- R6. Two server failures in a row MUST stop the start; a denied pair
+  MUST NOT be chosen for 24 h (ADR 0024 §7).
+- R7. The worker MUST NOT keep llama-server output after it is listening
+  (CLAUDE.md: prompts and completions are never logged).
+- R8. The model stays pinned by URL and sha256 (ADR 0005, ADR 0022).
+
+## Implementation steps
+
+1. Check the allow-list names against a live search; record the result
+   under Evidence.
+2. Config: profiles JSON, selection keys, boot checks, chart schema, the
+   $0.70 default, CLAUDE.md default line.
+3. `offercost.NeedMiB`, with table tests from the lab values above.
+4. Provider: decode `gpu_ram`, `gpu_mem_bw`, `dlperf`; the new search body
+   (golden file); `Admit` allow-list check.
+5. Controller: one search per need, merge, split `cacheChoice`, the
+   profile loop, `offer_choice` fields.
+6. State: `Instance.Profile`, rental fields, `PairDenylist`,
+   `ServerFailedInRow`; the server-failure rule in `decide.go`.
+7. Worker: profile from the instance, load log, VRAM markers, the 60 s
+   wait (golden script test).
+8. Status, CLI, metric.
+9. Gitops: profiles, the model URL pinned to a commit, remove `gpu` and
+   the old model keys, update `gitops-check.sh`.
+10. One prod start (AC8) and Evidence; update the lab VRAM constants.
+
+## Tests / acceptance criteria
+
+- AC1. `NeedMiB` returns 48164, 39140 and 39460 for the three lab
+  profiles with the 27,820,099,264-byte file.
+- AC2. The search body golden file has `gpu_name in` the allow-list,
+  `gpu_ram gte` the need, `order` by `dph_total` asc, and no
+  `gpu_name eq`. Two distinct needs send two searches.
+- AC3. Fake offers RTX 6000Ada 49140 MiB at $0.64, RTX PRO 5000
+  73415 MiB at $0.56 and A100 81920 MiB at $0.82 (cap $0.70): profile 1
+  wins on the RTX PRO 5000. With only a 40000 MiB card at $0.40, profile
+  2 wins on it.
+- AC4. With profile 1 `cache: hit` and no cached machine, profile 2
+  (`any`) wins; with a cached RTX 6000Ada, profile 1 wins on it.
+- AC5. An offer with an estimated download of 11 min is not chosen with
+  `maxDownload: 10m`; the same machine as a cache hit is chosen.
+- AC6. A fake create that goes terminal after `server_spawn` denies
+  (profile 1, RTX 6000Ada, 49140) for 24 h; the next search does not
+  choose it but does choose an RTX PRO 5000 48935 MiB offer for profile 1.
+  A second such failure writes `STOPPED` with `worker_failed`.
+- AC7. The worker golden test: `CTX` and `PARALLEL` follow the profile;
+  the load log stops at the listening line; `fail_server` waits 60 s.
+- AC8. On prod (operator go-ahead, about $0.40): one start records the
+  profile, `needMiB`, `vramUsedMiB` and the three buffer sizes in the
+  rental, and `vk-llm status` shows the profile.
+
+## Definition of done
+
+AC1 to AC7 pass in CI; AC8 recorded under Evidence with the measured
+constants written to `gitops/values.yaml`; `make specs-check go-build
+go-test go-lint helm-lint helm-template` pass; ADR 0024 Accepted; status
+DONE and folder renamed to `350-D-`.
+
+## Open questions
+
+- Q1. Are the Inkling 2 Mini constants (`32768`, `160`, `1536`) right?
+  Answered by AC8 (ADR 0022 Q41).
+- Q2. Does a cap of 64 offers per search hide offers when the allow-list
+  grows? Answered by the `offer_choice` log after two weeks; a second page
+  by `dph_total` is the fix if it does.
+- Q3. Does Vast's `dlperf` or bandwidth predict the real tokens/s?
+  Answered by the rental records; the operator decides on ranking by
+  performance from them.
+
+## Evidence
+
+None yet.
