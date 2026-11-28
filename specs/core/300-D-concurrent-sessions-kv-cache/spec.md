@@ -1,14 +1,17 @@
 ---
 id: "CORE-300"
-status: "IN_PROGRESS"
-updated: "2026-11-24"
+status: "DONE"
+updated: "2026-11-28"
 depends_on: ["CORE-070", "CORE-080", "CORE-130"]
 adrs: ["0002", "0008"]
 ---
 
 # 300 — Concurrent sessions: KV cache type and per-session context
 
-**Status note:** IN_PROGRESS (2026-11-24). Design agreed with the user in
+**Status note:** DONE (2026-11-28). Merged as PR #61, released as v0.4.0
+and promoted with the lab values in #62; the values still serve the lab at
+v0.4.5 with Inkling 2 Mini (#72). AC5 waived by the operator (see
+Evidence). Design agreed with the user in
 chat on 2026-11-24 after the first on-demand sessions: two OpenCode
 sessions (and an agent's subagents) queued behind each other on one
 `llama-server` slot. Implemented on branch `worker-kv-cache-config`.
@@ -95,7 +98,8 @@ its flags until the next start.
 `parallel: 4`, `contextSize: 131072`, `kCacheType: q8_0`,
 `vCacheType: q8_0`. Estimate: model about 28.6 GB + KV cache for
 524,288 tokens at q8_0 (about 13 GB) + buffers ≈ **43–44 GB of 48 GB**.
-To be confirmed by the live check.
+To be confirmed by the live check. Since #72 the lab model is Inkling 2
+Mini Q8_0 (27.8 GB) with about 9 GB of q8_0 KV cache (research §9).
 
 ### VRAM rule of thumb (README)
 
@@ -147,11 +151,11 @@ the server refuses it.
 
 ## Definition of done
 
-- [ ] AC1–AC4 pass; `make specs-check go-build go-test go-lint helm-lint
+- [x] AC1–AC4 pass; `make specs-check go-build go-test go-lint helm-lint
       helm-template gitops-check` exit 0.
-- [ ] Release published; lab promoted with the lab values.
-- [ ] AC5 recorded under Evidence.
-- [ ] Status DONE, folder `300-D-...`.
+- [x] Release published; lab promoted with the lab values.
+- [x] AC5 waived by the operator (see Evidence).
+- [x] Status DONE, folder `300-D-...`.
 
 ## Open questions
 
@@ -164,4 +168,17 @@ the server refuses it.
 
 ## Evidence
 
-None yet.
+2026-11-28, main at `9e1a9b3`: AC1 `TestLoadWorkerDefaults`,
+`TestLoadWorkerOverridesAndRequired`, `TestLoadWorkerRejectsInvalidCacheType`;
+AC2 `TestBuildCreateCtxIsContextSizeTimesParallel`,
+`TestBuildCreateAsymmetricCacheTypes`, `TestBuildCreateValidation`,
+`TestWorkerAdapterBuildCreateCtxIsContextSizeTimesParallel`; AC3 the golden
+file `internal/worker/testdata/onstart.golden.sh`; AC4 `make gitops-check`.
+v0.4.0 (#61) was promoted with `parallel: 4`, `contextSize: 131072` and
+q8_0 K/V in #62.
+
+2026-11-28: AC5 waived by the operator. The lab has run these values since
+#62, with Qwen3.8-27B and then Inkling 2 Mini, and the operator confirmed
+concurrent sessions work in daily use.
+The VRAM number, per-stream tok/s and the `/slots` split are not recorded;
+those three open questions stay open.
