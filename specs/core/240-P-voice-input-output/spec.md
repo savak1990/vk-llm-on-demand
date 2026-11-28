@@ -1,7 +1,7 @@
 ---
 id: "CORE-240"
 status: "DRAFT"
-updated: "2026-11-22"
+updated: "2026-11-28"
 depends_on: ["CORE-060", "CORE-230"]
 adrs: ["0002"]
 ---
@@ -29,8 +29,9 @@ speech to text (STT) before the model and text to speech (TTS) after it.
   functions. The exact engine list is to be confirmed at design time.
 - The cluster's only worker node runs at 88% memory use (2026-11-22). A
   speech model inside the Open WebUI pod adds memory there.
-- The rented GPU has spare VRAM at the configured 262k context (about 8 GiB
-  free on a 48 GB card).
+- The rented GPU has spare VRAM with the lab values (Inkling 2 Mini Q8_0,
+  27.8 GB, and about 9 GB of q8_0 KV cache for 4 × 131072 tokens): about
+  10 GB free on a 48 GB card, an estimate until CORE-300 AC5 measures it.
 
 ## Candidate placements (to evaluate)
 

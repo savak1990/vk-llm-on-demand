@@ -1,7 +1,7 @@
 ---
 id: "CORE-230"
 status: "READY"
-updated: "2026-11-23"
+updated: "2026-11-28"
 depends_on: ["CORE-060", "CORE-110", "CORE-130"]
 adrs: ["0009", "0010", "0012", "0020"]
 ---
@@ -123,9 +123,9 @@ Git is the source of truth. A change made in the admin panel to one of
 these settings reverts on restart.
 
 `WEBUI_URL` comes from ConfigMap `open-webui-config`, rendered from `fqdn`.
-`DEFAULT_MODELS` and `TASK_MODEL_EXTERNAL` are in the pod spec, so a model
-change rolls the pod; `make gitops-check` keeps them equal to
-`gitops/values.yaml` `model.alias`.
+`DEFAULT_MODELS` is in the pod spec, so a model change rolls the pod;
+`make gitops-check` keeps it equal to `gitops/values.yaml` `model.alias`
+and fails if `TASK_MODEL_EXTERNAL` is set (R18).
 
 | Setting | Value | Why |
 |---|---|---|
@@ -135,10 +135,10 @@ change rolls the pod; `make gitops-check` keeps them equal to
 | `ENABLE_SIGNUP` | `false` | the admin creates every account |
 | `WEBUI_ADMIN_EMAIL`, `WEBUI_ADMIN_PASSWORD` | from SSM | creates the admin account at first start |
 | `ENABLE_OLLAMA_API` | `false` | |
-| `OPENAI_API_BASE_URL` | `http://gpu-on-demand.llm.svc/v1` | in-cluster; no `NetworkPolicy` exists today |
-| `OPENAI_API_KEY` | from SSM | Open WebUI's own `sk-vkllm-` key |
-| `DEFAULT_MODELS` | `qwen3.8-27b` | the only model; nobody has to pick |
-| `TASK_MODEL_EXTERNAL` | `qwen3.8-27b` | background tasks use the same model |
+| `OPENAI_API_BASE_URLS` | `http://gpu-on-demand.llm.svc/v1;http://gpu-on-demand.llm-dev.svc/v1` | in-cluster, production then dev; no `NetworkPolicy` exists today |
+| `OPENAI_API_KEYS` | from SSM | Open WebUI's own `sk-vkllm-` keys, one per URL in the same order |
+| `DEFAULT_MODELS` | `inkling-2-mini` | the production model; nobody has to pick |
+| `TASK_MODEL_EXTERNAL` | unset | background tasks use the chat's own model (R18) |
 | `ENABLE_TITLE_GENERATION` | `true` | required; one short call per new chat |
 | `ENABLE_SEARCH_QUERY_GENERATION` | `true` | required; web search needs a query |
 | `ENABLE_TAGS_GENERATION`, `ENABLE_FOLLOW_UP_GENERATION`, `ENABLE_AUTOCOMPLETE_GENERATION` | `false` | each is a full thinking-model call that queues behind real chats on a one-slot GPU |
@@ -148,6 +148,7 @@ change rolls the pod; `make gitops-check` keeps them equal to
 | `WEB_SEARCH_RESULT_COUNT` | `3` | |
 | `BYPASS_WEB_SEARCH_EMBEDDING_AND_RETRIEVAL` | `true` | results go to the model directly; no embedding model runs in the pod |
 | `DEFAULT_MODEL_METADATA` | `{"capabilities":{"vision":false,"file_upload":false},"defaultFeatureIds":["web_search"]}` | every new chat starts with web search on; the worker runs without a vision projector and uploads are off. A value saved on a model in the admin panel wins over it |
+| `DEFAULT_MODEL_PARAMS` | `{"function_calling":"native"}` | the model calls `search_web` and the builtin tools itself; llama.cpp parses Inkling's tool calls. The search-before-the-prompt path (`ENABLE_SEARCH_QUERY_GENERATION`) runs only in `legacy` mode |
 | `RAG_EMBEDDING_ENGINE` | `openai` | the local SentenceTransformers model is never loaded (it costs 500–800 MB); nothing calls it, because uploads are off and search bypasses embedding |
 | `USER_PERMISSIONS_CHAT_FILE_UPLOAD` | `false` | no volume; a file over 1 MiB gets 413 from the gateway; admins bypass user permissions |
 | `ENABLE_API_KEYS`, `USER_PERMISSIONS_FEATURES_API_KEYS` | `false` | one static key reaches the gateway |
