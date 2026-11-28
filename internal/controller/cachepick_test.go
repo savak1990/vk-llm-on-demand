@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/savak1990/vk-llm-on-demand/internal/config"
 	"github.com/savak1990/vk-llm-on-demand/internal/offercost"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 	"github.com/savak1990/vk-llm-on-demand/internal/store"
@@ -283,6 +284,28 @@ func TestCacheChoice(t *testing.T) {
 				t.Fatalf("hit plan = %+v download %v, want the ranked download fee", plan, got.Breakdown.DownloadUSD)
 			}
 		})
+	}
+}
+
+func TestPickOnSubsetKeepsCacheRules(t *testing.T) {
+	ctl, prov, _, _, _ := newTestController(t)
+	ctl.deps.ModelSHA256 = "sha"
+	ctl.deps.Config.Cache = config.CacheConfig{MaxCaches: 1, Retention: 72 * time.Hour, PreferThreshold: 0.15, MaxStoragePriceUSDPerGBMonth: 0.40}
+	prov.SetVolumeOffers(provider.VolumeOffer{ID: 500, MachineID: 10, StoragePerGBMonth: provider.FromUSD(0.10), DiskSpaceGB: 100})
+	in := offercost.Inputs{ModelBytes: 1_000_000_000, Horizon: 30 * time.Minute, DiskGB: 10}
+	rankedOffers := offercost.Rank([]provider.Offer{
+		{ID: 1, MachineID: 9, Hourly: 400000, InetDownMbps: 1000},
+		{ID: 2, MachineID: 10, Hourly: 420000, InetDownMbps: 1000},
+	}, in)
+	doc, _ := store.NewDocument("iid")
+	g := ctl.gatherCache(context.Background(), doc, nil, rankedOffers, in.ModelBytes, 10)
+	all, plan, _ := ctl.pick(g, rankedOffers)
+	if all.Offer.ID != 2 || plan.mode != "seed" {
+		t.Fatalf("all: got offer %d plan %q, want 2 seed (seedable within 15%%)", all.Offer.ID, plan.mode)
+	}
+	only, plan, _ := ctl.pick(g, rankedOffers[:1])
+	if only.Offer.ID != 1 || plan.mode != "" {
+		t.Fatalf("subset: got offer %d plan %q, want 1 with no plan", only.Offer.ID, plan.mode)
 	}
 }
 
