@@ -1,6 +1,6 @@
 ---
 id: "CORE-350"
-status: "DRAFT"
+status: "IN_PROGRESS"
 updated: "2026-11-28"
 depends_on: ["CORE-020", "CORE-050", "CORE-070", "CORE-100", "CORE-180", "CORE-210", "CORE-300", "CORE-310"]
 adrs: ["0024", "0005", "0014", "0018", "0022", "0023"]

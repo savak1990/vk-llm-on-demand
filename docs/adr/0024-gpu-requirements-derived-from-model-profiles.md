@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-28). Implemented by [CORE-350](../../specs/core/350-P-model-derived-gpu-selection/spec.md).
+Proposed (2026-11-28). Implemented by [CORE-350](../../specs/core/350-A-model-derived-gpu-selection/spec.md).
 Supersedes the ranking order of ADR 0018 §1 (profile order now comes
 before session cost; session cost still ranks the offers inside one
 profile) and the CORE-300 exclusion of an automatic VRAM fit check.

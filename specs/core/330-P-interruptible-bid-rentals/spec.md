@@ -14,7 +14,7 @@ chat; the operator reviews the rest in depth before READY. Decisions are in
 [ADR 0023](../../../docs/adr/0023-interruptible-bid-rentals.md) (Proposed).
 [CORE-180](../180-D-persistent-volume-cache/spec.md) is merged and comes
 first; this spec builds on its offer choice.
-[CORE-350](../350-P-model-derived-gpu-selection/spec.md) also comes first
+[CORE-350](../350-A-model-derived-gpu-selection/spec.md) also comes first
 (operator, 2026-11-28): R1's "today" means the CORE-350 search body,
 and the bid repricing runs on the ranked list before its profile loop.
 
