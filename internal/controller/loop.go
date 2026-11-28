@@ -590,18 +590,23 @@ func (c *Controller) pollTick(ctx context.Context) {
 
 func (c *Controller) dispatchScrape(ctx context.Context) {
 	c.mu.Lock()
-	conn := c.conn
+	conn, gen := c.conn, c.generation
 	c.mu.Unlock()
 	if conn == nil {
 		return
 	}
 	c.spawn(func() {
-		if err := c.deps.Worker.Scrape(ctx, conn.RoundTripper()); err != nil {
+		tp, err := c.deps.Worker.Scrape(ctx, conn.RoundTripper())
+		if err != nil {
 			obs.IncInferenceScrapeErrors()
 			if c.deps.Log != nil {
 				c.deps.Log.Warn("controller: metrics scrape failed", "err", err)
 			}
+			return
 		}
+		c.throughputMu.Lock()
+		c.throughput, c.throughputGen = tp, gen
+		c.throughputMu.Unlock()
 	})
 }
 

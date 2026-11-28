@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/config"
@@ -100,7 +102,41 @@ func TestWorkerAdapterScrapeUpdatesExporterOnSuccessAndMarksDownOnFailure(t *tes
 	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, exp)
 	// Same no-listener transport: Metrics fails, Scrape must mark the
 	// exporter down and return the error rather than panic or hide it.
-	if err := a.Scrape(context.Background(), http.DefaultTransport); err == nil {
+	if _, err := a.Scrape(context.Background(), http.DefaultTransport); err == nil {
 		t.Fatal("Scrape: want error with no server listening")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func metricsTransport(body string) http.RoundTripper {
+	return roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+	})
+}
+
+func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	got, err := a.Scrape(context.Background(), metricsTransport(
+		"# TYPE llamacpp:prompt_tokens_total counter\nllamacpp:prompt_tokens_total 2500\n"+
+			"# TYPE llamacpp:prompt_seconds_total counter\nllamacpp:prompt_seconds_total 2\n"+
+			"# TYPE llamacpp:tokens_predicted_total counter\nllamacpp:tokens_predicted_total 418\n"+
+			"# TYPE llamacpp:tokens_predicted_seconds_total counter\nllamacpp:tokens_predicted_seconds_total 10\n"+
+			"# TYPE llamacpp:predicted_tokens_seconds gauge\nllamacpp:predicted_tokens_seconds 0\n"))
+	if err != nil {
+		t.Fatalf("Scrape: %v", err)
+	}
+	if got != (controller.Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}) {
+		t.Fatalf("Throughput = %+v", got)
+	}
+}
+
+func TestWorkerAdapterScrapeWithNoGenerationGivesZeroThroughput(t *testing.T) {
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	got, err := a.Scrape(context.Background(), metricsTransport("llamacpp:tokens_predicted_total 0\n"))
+	if err != nil || got != (controller.Throughput{}) {
+		t.Fatalf("got %+v err %v, want zero Throughput", got, err)
 	}
 }

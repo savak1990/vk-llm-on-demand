@@ -29,6 +29,12 @@ func (c *Controller) Status() Snapshot {
 		snap.WorkerStages = append([]string(nil), c.progress.Stages...)
 	}
 	c.progressMu.Unlock()
+	c.throughputMu.Lock()
+	if inService(state) && c.throughputGen == gen && c.throughput.GeneratedTokensPerSecond > 0 {
+		tp := c.throughput
+		snap.Throughput = &tp
+	}
+	c.throughputMu.Unlock()
 
 	doc, _, err := c.deps.Store.Load(c.effCtx())
 	if err != nil {

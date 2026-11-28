@@ -40,7 +40,7 @@ func TestFakeWorkerProbeSequenceSticksOnLastValue(t *testing.T) {
 
 func TestFakeWorkerScrapeNoop(t *testing.T) {
 	w := newFakeWorker()
-	if err := w.Scrape(context.Background(), nil); err != nil {
+	if _, err := w.Scrape(context.Background(), nil); err != nil {
 		t.Fatalf("Scrape: %v", err)
 	}
 }
@@ -104,7 +104,9 @@ func (w *fakeWorker) probes() int {
 	return w.probeCalls
 }
 
-func (w *fakeWorker) Scrape(context.Context, http.RoundTripper) error { return nil }
+func (w *fakeWorker) Scrape(context.Context, http.RoundTripper) (Throughput, error) {
+	return Throughput{}, nil
+}
 
 func (w *fakeWorker) SetProgressSequence(seq ...DownloadProgress) {
 	w.mu.Lock()

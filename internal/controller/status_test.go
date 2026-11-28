@@ -43,6 +43,34 @@ func TestStatusReflectsMemoryAndDocument(t *testing.T) {
 	}
 }
 
+func TestStatusThroughputOnlyForCurrentInServiceGeneration(t *testing.T) {
+	c, _, _, _, _ := newTestController(t)
+	tp := Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}
+	c.throughput, c.throughputGen = tp, 3
+	for _, tc := range []struct {
+		state State
+		gen   int64
+		want  bool
+	}{
+		{Ready, 3, true}, {Serving, 3, true}, {Ready, 4, false}, {Draining, 3, false},
+	} {
+		c.mu.Lock()
+		c.state, c.generation = tc.state, tc.gen
+		c.mu.Unlock()
+		got := c.Status().Throughput
+		if (got != nil) != tc.want || (got != nil && *got != tp) {
+			t.Fatalf("state %v gen %d: Throughput = %+v, want present=%v", tc.state, tc.gen, got, tc.want)
+		}
+	}
+	c.throughput = Throughput{}
+	c.mu.Lock()
+	c.state, c.generation = Ready, 3
+	c.mu.Unlock()
+	if got := c.Status().Throughput; got != nil {
+		t.Fatalf("no tokens generated yet: Throughput = %+v, want nil", got)
+	}
+}
+
 func TestStatusNeverCallsProvider(t *testing.T) {
 	c, prov, _, _, _ := newTestController(t)
 	_ = c.Status()

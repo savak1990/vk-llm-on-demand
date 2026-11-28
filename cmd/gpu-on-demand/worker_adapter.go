@@ -66,12 +66,24 @@ func (a *workerAdapter) Progress(ctx context.Context, exec func(context.Context,
 	return controller.DownloadProgress{Bytes: p.Bytes, Stages: p.Stages, Times: p.Times}, nil
 }
 
-func (a *workerAdapter) Scrape(ctx context.Context, rt http.RoundTripper) error {
+// Scrape uses the lifetime counters, not llama-server's per-second gauges:
+// the gauges cover only the window since the previous /metrics read.
+func (a *workerAdapter) Scrape(ctx context.Context, rt http.RoundTripper) (controller.Throughput, error) {
 	snap, err := (worker.Client{Transport: rt, Key: "", Alias: a.modelAlias}).Metrics(ctx)
 	if err != nil {
 		a.exporter.MarkDown()
-		return err
+		return controller.Throughput{}, err
 	}
 	a.exporter.Update(snap)
-	return nil
+	return controller.Throughput{
+		GeneratedTokensPerSecond: perSecond(snap.GeneratedTokensTotal, snap.GenerationSecondsTotal),
+		PromptTokensPerSecond:    perSecond(snap.PromptTokensTotal, snap.PromptSecondsTotal),
+	}, nil
+}
+
+func perSecond(tokens, seconds float64) float64 {
+	if seconds <= 0 {
+		return 0
+	}
+	return tokens / seconds
 }
