@@ -222,6 +222,18 @@ func TestBuildRentalsDocumentNewestFirst(t *testing.T) {
 	}
 }
 
+func TestBuildRentalsDocumentLiveSpeedForRunningRental(t *testing.T) {
+	ended := time.Unix(100, 0)
+	snap := controller.Snapshot{
+		Generation: 2, Throughput: &controller.Throughput{GeneratedTokensPerSecond: 41.83},
+		Rentals: []store.Rental{{Gen: 1, EndedAt: &ended, TokensPerSecond: 3.4}, {Gen: 2}},
+	}
+	doc := buildRentalsDocument(snap)
+	if doc.Rentals[0].TokensPerSecond != 41.8 || doc.Rentals[1].TokensPerSecond != 3.4 {
+		t.Fatalf("rentals = %+v", doc.Rentals)
+	}
+}
+
 func TestStatusDocumentThroughput(t *testing.T) {
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	snap := controller.Snapshot{Public: "READY", Throughput: &controller.Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}}

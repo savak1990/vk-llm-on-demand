@@ -2,6 +2,7 @@ package mgmt
 
 import (
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/config"
@@ -196,6 +197,9 @@ func buildRentalsDocument(snap controller.Snapshot) rentalsDocument {
 	for i := len(snap.Rentals) - 1; i >= 0; i-- {
 		r := snap.Rentals[i]
 		r.MarkAt = nil
+		if r.Gen == snap.Generation && r.EndedAt == nil && snap.Throughput != nil {
+			r.TokensPerSecond = math.Round(snap.Throughput.GeneratedTokensPerSecond*10) / 10
+		}
 		out = append(out, r)
 	}
 	return rentalsDocument{Rentals: out}
