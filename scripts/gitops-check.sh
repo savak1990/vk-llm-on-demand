@@ -87,6 +87,9 @@ diff <(yq -P "$strip" "$tmp/values.yaml") <(yq -P "$strip" "$tmp/values-dev.yaml
 }
 helm template gpu-on-demand deploy/helm/gpu-on-demand --namespace llm-dev -f "$tmp/values-dev.yaml" > "$tmp/inner-dev.yaml"
 "${KC[@]}" "$tmp/inner-dev.yaml"
+dev_profiles=$(yq "$cm | .VKLLM_MODEL_PROFILES" "$tmp/inner-dev.yaml")
+[ "$(yq -p json 'length' <<<"$dev_profiles")" = "3" ] || { echo "gitops-check: dev VKLLM_MODEL_PROFILES is not the 3 lab profiles: $dev_profiles" >&2; exit 1; }
+[ "$(yq "$cm | has(\"VKLLM_PROVIDER_FILTER_GPU_NAME\")" "$tmp/inner-dev.yaml")" = "false" ] || { echo "gitops-check: dev still renders VKLLM_PROVIDER_FILTER_GPU_NAME" >&2; exit 1; }
 kinds="$(yq -N '.kind' "$tmp/inner-dev.yaml" | sort -u | tr '\n' ' ')"
 [ "$kinds" = "ConfigMap Deployment HTTPRoute Job Role RoleBinding Service ServiceAccount ServiceMonitor " ] || {
   echo "gitops-check: dev renders kinds '$kinds'" >&2

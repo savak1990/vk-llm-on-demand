@@ -17,7 +17,6 @@ config:
     name: vastai
     apiKeyFile: /etc/vkllm/secrets/provider/VAST_API_KEY
     filter:
-      gpuName: L40S
       numGpus: 1
       minCpuCores: 8
       minCpuRamGB: 32
@@ -38,7 +37,7 @@ config:
       allowForce: false
     startupTimeout: 15m
     safety:
-      maxHourlyPriceUSD: 0.80
+      maxHourlyPriceUSD: 0.70
       maxDownloadPriceUSDPerGB: 0.10
       maxStoragePriceUSDPerGBMonth: 1.00
       maxDiskGB: 200
@@ -55,6 +54,10 @@ config:
     retention: 72h
     preferThreshold: 0.15
     maxStoragePriceUSDPerGBMonth: 0.40
+  selection:
+    gpuAllowList: [A100 PCIE, A100 SXM4, H100 PCIE, H100 SXM, H100 NVL, L40S, L40, RTX 6000Ada, RTX PRO 5000, RTX PRO 6000 WS, RTX PRO 6000 S, RTX PRO 6000 Max-Q]
+    vramMarginMiB: 2048
+    maxDownload: 10m
   controller:
     reconcileInterval: 60s
   gateway:
@@ -82,11 +85,16 @@ config:
     alias: qwen3.6-35b-a3b
     url: ""
     sha256: ""
-    # Per session; the worker reserves contextSize * parallel tokens of KV cache.
-    contextSize: 32768
-    parallel: 1
-    kCacheType: f16
-    vCacheType: f16
+    # Native context limit of the model file. Required.
+    maxContext: 0
+    # Measured once per model; the controller derives the VRAM floor from them.
+    vram:
+      kvBytesPerTokenF16: 0
+      perSlotMiB: 0
+      overheadMiB: 1536
+    # Tried in order; the first profile with an offer under the hourly cap wins.
+    profiles:
+      - { slots: 4, contextPerSlot: 131072, kvCacheType: q8_0 }
     generationTimeout: 10m
   worker:
     image: ""
