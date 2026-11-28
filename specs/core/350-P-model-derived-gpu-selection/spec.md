@@ -142,9 +142,10 @@ A100 PCIE):
 
 For each profile in list order:
 
-1. Candidates: ranked offers with `GPURAMMiB ≥ needMiB` whose
-   (profile key, GPU name, `GPURAMMiB`) pair is not denied. The profile
-   key is `<slots>x<contextPerSlot>-<kvCacheType>`.
+1. Candidates: ranked offers with `GPURAMMiB` ≥ the larger of `needMiB`
+   and the profile's live entry in `VramFloors`, whose (profile key, GPU
+   name, `GPURAMMiB`) pair is not denied. The profile key is
+   `<slots>x<contextPerSlot>-<kvCacheType>`.
 2. `cache: hit` keeps cached machines only; `cacheable` keeps cached and
    seedable machines; `any` keeps all.
 3. Drop a candidate whose estimated download time is above
@@ -182,6 +183,8 @@ and searches again, so the loop runs again without that machine.
   and `tokensPerSecond` (mean of `llamacpp:predicted_tokens_seconds`
   samples while Ready).
 - `PairDenylist`: `{profileKey, gpuName, gpuRamMiB, until}`.
+- `VramFloors`: `{profileKey, minGpuRamMiB, until}`; a later entry for the
+  same profile replaces an earlier one only when its floor is higher.
 - `ServerFailedInRow`: reset on Start and on Ready.
 
 ### Server failure
@@ -189,10 +192,17 @@ and searches again, so the loop runs again without that machine.
 When a progress read in Loading shows `fail_server`, the controller
 destroys the instance at once; a create that becomes terminal before
 Ready after `server_spawn` without `server_healthy` counts the same. Either
-case closes its op with `server_failed`, adds the pair to `PairDenylist` for 24 h and
-increments `ServerFailedInRow`. At 2 the controller writes desired
-`STOPPED` with reason `worker_failed`, and `lastError` carries the load
-log lines. `fail_download` and `fail_checksum` keep their behavior.
+case closes its op with `server_failed`. The load log lines then decide:
+
+| Load log lines | Result |
+|---|---|
+| A line matches `out of memory` or `failed to allocate` | Op outcome `server_oom`. `VramFloors` gets `{profileKey, gpuRamMiB + 1}` for 24 h, so that profile needs a bigger card. `ServerFailedInRow` does not change. |
+| Anything else, or no lines | Op outcome `server_failed`. The pair goes to `PairDenylist` for 24 h and `ServerFailedInRow` goes up by 1. At 2 the controller writes desired `STOPPED` with reason `worker_failed`, and `lastError` carries the load log lines. |
+
+Both cases search again after the normal backoff, and every create still
+counts toward the hourly attempt budget, which bounds a run of
+out-of-memory failures. `fail_download` and `fail_checksum` keep their
+behavior.
 
 ### Status, CLI, logs, metrics
 
@@ -220,8 +230,10 @@ log lines. `fail_download` and `fail_checksum` keep their behavior.
   be chosen unless its machine is a cache hit (ADR 0024 §5).
 - R5. `maxHourlyPriceUSD`, the budget, the attempt budget and the startup
   deadline MUST apply unchanged to every profile (CLAUDE.md cost safety).
-- R6. Two server failures in a row MUST stop the start; a denied pair
-  MUST NOT be chosen for 24 h (ADR 0024 §7).
+- R6. After an out-of-memory load, the profile MUST NOT be chosen on a
+  card with that much VRAM or less for 24 h. Two other server failures in
+  a row MUST stop the start; a denied pair MUST NOT be chosen for 24 h
+  (ADR 0024 §7).
 - R7. The worker MUST NOT keep llama-server output after it is listening
   (CLAUDE.md: prompts and completions are never logged).
 - R8. The model stays pinned by URL and sha256 (ADR 0005, ADR 0022).
@@ -238,7 +250,8 @@ log lines. `fail_download` and `fail_checksum` keep their behavior.
 5. Controller: one search per need, merge, split `cacheChoice`, the
    profile loop, `offer_choice` fields.
 6. State: `Instance.Profile`, rental fields, `PairDenylist`,
-   `ServerFailedInRow`; the server-failure rule in `decide.go`.
+   `VramFloors`, `ServerFailedInRow`; the server-failure rules in
+   `decide.go`.
 7. Worker: profile from the instance, load log, VRAM markers, the 60 s
    wait (golden script test).
 8. Status, CLI, metric. The worker adapter scrapes `/metrics` with the
@@ -263,10 +276,14 @@ log lines. `fail_download` and `fail_checksum` keep their behavior.
   (`any`) wins; with a cached RTX 6000Ada, profile 1 wins on it.
 - AC5. An offer with an estimated download of 11 min is not chosen with
   `maxDownload: 10m`; the same machine as a cache hit is chosen.
-- AC6. A fake create that goes terminal after `server_spawn` denies
-  (profile 1, RTX 6000Ada, 49140) for 24 h; the next search does not
-  choose it but does choose an RTX PRO 5000 48935 MiB offer for profile 1.
-  A second such failure writes `STOPPED` with `worker_failed`.
+- AC6. Offers RTX 6000Ada 49140 MiB at $0.64 and RTX PRO 5000 48935 MiB
+  at $0.62, no larger card. Profile 1 fails on the RTX PRO 5000 with
+  `cudaMalloc failed: out of memory` in the load log: the floor for
+  profile 1 becomes 48936, the next choice is profile 1 on the RTX 6000Ada,
+  and `ServerFailedInRow` stays 0. A second out-of-memory failure there
+  raises the floor to 49141 and the next choice is profile 2 on the
+  RTX PRO 5000. Two failures without an out-of-memory line in a row write
+  `STOPPED` with `worker_failed`.
 - AC7. The worker golden test: `CTX` and `PARALLEL` follow the profile;
   the load log stops at the listening line; `fail_server` waits 60 s.
 - AC8. On prod (operator go-ahead, about $0.40): one start records the

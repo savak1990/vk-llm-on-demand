@@ -59,10 +59,13 @@ formula from the GGUF header is wrong for it.
    `gpu_name in` the allow-list, `gpu_ram gte` the need and
    `order: dph_total asc`. The controller re-checks `gpu_ram` and the
    allow-list on every offer.
-7. **Server failures.** When llama-server exits before it is healthy, the
-   (profile, GPU name, `gpu_ram`) pair is denied for 24 h and the next
-   attempt reruns the profile list. Two such failures in a row stop the
-   start with `worker_failed`.
+7. **Server failures.** The worker keeps llama-server's load log until
+   the server listens. When llama-server exits before it is healthy and
+   the log shows an out-of-memory error, that profile needs a card with
+   more VRAM than the failed one for 24 h, and the next attempt reruns the
+   profile list; this does not count toward a stop. Any other load
+   failure denies the (profile, GPU name, `gpu_ram`) pair for 24 h, and
+   two of them in a row stop the start with `worker_failed`.
 8. **Calibration.** Every rental records the derived need next to the
    VRAM that `nvidia-smi` and the llama-server load log report.
 9. **Hourly cap $0.70.** The default `maxHourlyPriceUSD` becomes $0.70;
@@ -103,7 +106,7 @@ formula from the GGUF header is wrong for it.
 ## Risks
 
 - The VRAM constants are estimates until measured (open question Q41 of
-  ADR 0022). Mitigation: the margin, the pair denylist, the stop after two
-  failures, and the recorded real VRAM.
+  ADR 0022). Mitigation: the margin, the raised floor after an
+  out-of-memory load, and the recorded real VRAM.
 - Vast GPU names change. Mitigation: the allow-list is a chart value, and
   a name that matches no offer only shrinks the search.
