@@ -311,7 +311,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			d.Instance.State = Destroying.String()
 			switch {
 			case before && spawnedNotHealthy(f.WorkerStages) && opOpen(d, createOpKey(d.Generation)):
-				serverFailure(d, nil, f.Now)
+				serverFailure(d, f.WorkerLoadLog, f.Now)
 			case before:
 				finishOp(d, createOpKey(d.Generation), "failed_status", f.Now)
 			default:

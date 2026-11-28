@@ -84,7 +84,7 @@ func RegisterMetrics(reg prometheus.Registerer) {
 	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan"} {
 		shutdownsTotal.WithLabelValues(r)
 	}
-	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "worker_failed"} {
+	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused"} {
 		provisionAttemptsTotal.WithLabelValues(o)
 	}
 	for _, o := range []string{"ok", "retryable", "terminal", "fatal"} {
@@ -223,8 +223,6 @@ func provisionDenialOutcome(reason string) (string, bool) {
 		return "no_offer", true
 	case "attempts_exhausted":
 		return "attempts_exhausted", true
-	case "worker_failed":
-		return "worker_failed", true
 	case "budget_exhausted", "balance_low":
 		return "budget_exhausted", true
 	default:

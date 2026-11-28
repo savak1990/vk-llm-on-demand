@@ -130,10 +130,11 @@ type Event struct {
 // mutate closure it returns re-validates against whatever document
 // Transition actually hands it.
 type Facts struct {
-	Now          time.Time
-	Doc          store.Document
-	InFlight     int
-	WorkerStages []string
+	Now           time.Time
+	Doc           store.Document
+	InFlight      int
+	WorkerStages  []string
+	WorkerLoadLog []string
 
 	Cfg    config.Controller
 	Budget Budget

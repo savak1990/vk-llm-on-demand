@@ -128,13 +128,13 @@ func (c *Controller) readProgress(ctx context.Context, gen int64) {
 	}
 }
 
-func (c *Controller) progressStagesFor(gen int64) []string {
+func (c *Controller) progressFor(gen int64) (stages, loadLog []string) {
 	c.progressMu.Lock()
 	defer c.progressMu.Unlock()
 	if c.progressGen != gen {
-		return nil
+		return nil, nil
 	}
-	return slices.Clone(c.progress.Stages)
+	return slices.Clone(c.progress.Stages), slices.Clone(c.progress.LoadLog)
 }
 
 // rearmDemandAfterRecovery gives a demand start that survived a restart

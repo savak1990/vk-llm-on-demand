@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -46,8 +47,8 @@ func TestServerFailedOOMRaisesFloor(t *testing.T) {
 	}
 	// a second read of the same failure must not count again
 	_, again, err := applyEvent(t, Loading, Event{Kind: EvServerFailed, Gen: 5, LoadLog: oomLog}, doc, now)
-	if err == nil && len(again.VramFloors) != 1 {
-		t.Fatalf("duplicate event changed the floors: %+v", again.VramFloors)
+	if !errors.Is(err, errStale) || len(again.VramFloors) != 1 {
+		t.Fatalf("duplicate event: err %v floors %+v", err, again.VramFloors)
 	}
 	// the next OOM on the RTX 6000Ada raises the floor again
 	doc2 := loadingDoc(6, "RTX 6000Ada", 49140)
@@ -66,8 +67,8 @@ func TestServerFailedTwiceStops(t *testing.T) {
 		t.Fatalf("after one failure: %+v", doc)
 	}
 	_, dup, err := applyEvent(t, Loading, Event{Kind: EvServerFailed, Gen: 5}, doc, now)
-	if err == nil && dup.ServerFailedInRow != 1 {
-		t.Fatalf("duplicate event counted: %d", dup.ServerFailedInRow)
+	if !errors.Is(err, errStale) || dup.ServerFailedInRow != 1 {
+		t.Fatalf("duplicate event: err %v failed %d", err, dup.ServerFailedInRow)
 	}
 	doc2 := loadingDoc(6, "RTX PRO 5000", 48935)
 	doc2.ServerFailedInRow, doc2.PairDenylist = doc.ServerFailedInRow, doc.PairDenylist
@@ -144,20 +145,23 @@ func TestTerminalAfterSpawnCountsAsServerFailure(t *testing.T) {
 	ev := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusExited}
 	for _, tc := range []struct {
 		stages  []string
+		loadLog []string
 		outcome string
 		failed  int
+		floors  int
 	}{
-		{[]string{"server_spawn"}, "server_failed", 1},
-		{[]string{"server_spawn", "server_healthy"}, "failed_status", 0},
-		{nil, "failed_status", 0},
+		{[]string{"server_spawn"}, nil, "server_failed", 1, 0},
+		{[]string{"server_spawn"}, oomLog, "server_oom", 0, 1},
+		{[]string{"server_spawn", "server_healthy"}, nil, "failed_status", 0, 0},
+		{nil, nil, "failed_status", 0, 0},
 	} {
 		doc := loadingDoc(5, "RTX 6000Ada", 49140)
-		next, mutate, _ := decide(Loading, ev, Facts{Now: now, Doc: doc, WorkerStages: tc.stages})
+		next, mutate, _ := decide(Loading, ev, Facts{Now: now, Doc: doc, WorkerStages: tc.stages, WorkerLoadLog: tc.loadLog})
 		if next != Destroying || mutate(&doc) != nil {
 			t.Fatalf("stages %v: next %v", tc.stages, next)
 		}
-		if op := findOp(&doc, createOpKey(5)); op.Outcome != tc.outcome || doc.ServerFailedInRow != tc.failed {
-			t.Errorf("stages %v: outcome %q failed %d, want %q %d", tc.stages, op.Outcome, doc.ServerFailedInRow, tc.outcome, tc.failed)
+		if op := findOp(&doc, createOpKey(5)); op.Outcome != tc.outcome || doc.ServerFailedInRow != tc.failed || len(doc.VramFloors) != tc.floors {
+			t.Errorf("stages %v: outcome %q failed %d floors %d, want %q %d %d", tc.stages, op.Outcome, doc.ServerFailedInRow, len(doc.VramFloors), tc.outcome, tc.failed, tc.floors)
 		}
 	}
 }
@@ -170,11 +174,11 @@ func TestSecondServerFailureSurfacesWorkerFailed(t *testing.T) {
 	doc.ServerFailedInRow = 1
 	c.deps.Store.(interface{ Put(store.Document) }).Put(doc)
 
-	if err := c.processEvent(ctx, Event{Kind: EvServerFailed, Gen: 5, LoadLog: []string{"x", "unknown model architecture"}}); err != nil {
+	if err := c.processEvent(ctx, Event{Kind: EvServerFailed, Gen: 5, LoadLog: []string{"a", "b", "c", "d", "e", "unknown model architecture"}}); err != nil {
 		t.Fatalf("processEvent: %v", err)
 	}
 	s := c.Status()
-	if s.Unavailable != "worker_failed" || c.getLastError() != "worker_failed: unknown model architecture" || s.Public != "FAILED" {
+	if s.Unavailable != "worker_failed" || c.getLastError() != "worker_failed: b | c | d | e | unknown model architecture" || s.Public != "FAILED" {
 		t.Fatalf("unavailable %q lastError %q public %q", s.Unavailable, c.getLastError(), s.Public)
 	}
 }

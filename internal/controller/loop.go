@@ -109,8 +109,9 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 
 	now := c.deps.Clock.Now()
 	ev.Reason = c.gateReason(state, ev, doc, now)
+	stages, loadLog := c.progressFor(doc.Generation)
 	next, mutate, effects := decide(state, ev, Facts{
-		Now: now, Doc: doc, InFlight: inFlight, WorkerStages: c.progressStagesFor(doc.Generation),
+		Now: now, Doc: doc, InFlight: inFlight, WorkerStages: stages, WorkerLoadLog: loadLog,
 		Cfg: c.deps.Config, Budget: c.deps.Budget,
 	})
 
@@ -208,11 +209,11 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		c.setLastError("")
 	}
 	if workerFailed {
-		last := "llama-server exited before ready"
+		tail := "llama-server exited before ready"
 		if n := len(ev.LoadLog); n > 0 {
-			last = ev.LoadLog[n-1]
+			tail = strings.Join(ev.LoadLog[max(0, n-5):], " | ")
 		}
-		c.setLastError("worker_failed: " + last)
+		c.setLastError("worker_failed: " + tail)
 	}
 
 	if next == Destroying && state != Destroying {
