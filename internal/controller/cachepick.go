@@ -182,8 +182,6 @@ func pickOfferWhy(in pickInput) (offercost.Ranked, cachePlan, offerDecision) {
 	return in.ranked[0], cachePlan{}, offerDecision{rule: "cheapest"}
 }
 
-// cacheGather holds the data gathered once for a cache choice, so pick can
-// run the CORE-180 rules on any subset of in.ranked.
 type cacheGather struct {
 	in      pickInput
 	status  map[int64]machineCache
@@ -285,7 +283,7 @@ func (c *Controller) gatherCache(ctx context.Context, doc store.Document, docErr
 	return cacheGather{in: in, status: status, size: size, enabled: true}
 }
 
-// pick runs the CORE-180 rules on a subset of g.in.ranked.
+// pick runs the cache-choice rules on a subset of g.in.ranked.
 func (c *Controller) pick(g cacheGather, ranked []offercost.Ranked) (offercost.Ranked, cachePlan, offerChoiceLog) {
 	if !g.enabled {
 		return ranked[0], cachePlan{}, offerChoiceLog{decision: offerDecision{rule: "cheapest"}, machines: allMachinesReason(ranked, g.reason)}
