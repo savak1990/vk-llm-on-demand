@@ -63,7 +63,7 @@ boot() {
     -c "$CTX" -np "$PARALLEL" -ngl "${NGL:-all}" -fa on --no-mmproj --metrics --jinja -lv 4 \
     --cache-type-k "$K_CACHE_TYPE" --cache-type-v "$V_CACHE_TYPE" \
     --reasoning-format "$REASONING_FORMAT" --api-key "$WORKER_API_KEY" \
-    --timeout 600 --alias "$MODEL_ALIAS" > >(awk -v f="$G" '!d&&n<400{print>f;fflush(f);n++}/listening/{d=1}') 2>&1
+    --timeout 600 --alias "$MODEL_ALIAS" > >(awk -v f="$G" '!d&&n<5000{print>f;fflush(f);n++}/listening on http/{d=1}') 2>&1
 }
 
 boot &
@@ -74,7 +74,7 @@ while sleep "${POLL_SECONDS:-15}"; do
     rc=0
     wait "$bp" || rc=$?
     case $rc in 2 | 3) exit "$rc" ;; esac
-    { tail -n 20 "$G" | cut -c1-2000 | grep -vF "$WORKER_API_KEY" | grep -v api_key | sed 's/^/VKLLM_LOG /'; } >>"$L" 2>/dev/null || true
+    { tail -n 20 "$G" | grep -vF "$WORKER_API_KEY" | grep -v api_key | cut -c1-2000 | sed 's/^/VKLLM_LOG /'; } >>"$L" 2>/dev/null || true
     st fail_server
     sleep "${FAIL_WAIT_SECONDS:-60}"
     fail fail_server 4

@@ -152,6 +152,20 @@ func TestDispatchSearchProviderErrorSetsErr(t *testing.T) {
 	}
 }
 
+func TestDispatchSearchStoreLoadFailureFailsClosed(t *testing.T) {
+	c, prov, _, _, _ := newTestController(t)
+	prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"})
+	c.deps.Store.(interface{ FailNext(int, error) }).FailNext(1, errors.New("load boom"))
+	dispatchSearch(context.Background(), c, effSearch{filter: provider.OfferFilter{MaxHourly: 800000}})
+	ev, ok := recvEvent(t, c)
+	if !ok || ev.Kind != EvNoOffer || ev.Reason != "provider_error" || ev.Err == nil {
+		t.Fatalf("event = %+v, ok=%v; want EvNoOffer provider_error with Err", ev, ok)
+	}
+	if n := prov.Calls("search"); n != 0 {
+		t.Fatalf("Calls(search) = %d, want 0 (a failed Load must not ignore VramFloors/PairDenylist)", n)
+	}
+}
+
 func TestDispatchCreateSuccess(t *testing.T) {
 	c, _, _, _, _ := newTestController(t)
 	dispatchCreate(context.Background(), c, effCreate{

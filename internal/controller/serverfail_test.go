@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,6 +183,30 @@ func TestSecondServerFailureSurfacesWorkerFailed(t *testing.T) {
 	s := c.Status()
 	if s.Unavailable != "worker_failed" || c.getLastError() != "worker_failed: b | c | d | e | unknown model architecture" || s.Public != "FAILED" {
 		t.Fatalf("unavailable %q lastError %q public %q", s.Unavailable, c.getLastError(), s.Public)
+	}
+}
+
+func TestTerminalPathFallsBackToProgressLoadLog(t *testing.T) {
+	c, _, _, _, _ := newTestController(t)
+	c.state, c.generation = Loading, 5
+	var buf bytes.Buffer
+	c.deps.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	ctx := context.Background()
+	doc := loadingDoc(5, "RTX 6000Ada", 49140)
+	doc.ServerFailedInRow = 1
+	c.deps.Store.(interface{ Put(store.Document) }).Put(doc)
+	c.progress = DownloadProgress{Stages: []string{"server_spawn"}, LoadLog: []string{"a", "b", "c", "d", "e", "unknown model architecture"}}
+	c.progressGen = 5
+
+	if err := c.processEvent(ctx, Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusExited}); err != nil {
+		t.Fatalf("processEvent: %v", err)
+	}
+	s := c.Status()
+	if s.Unavailable != "worker_failed" || c.getLastError() != "worker_failed: b | c | d | e | unknown model architecture" {
+		t.Fatalf("unavailable %q lastError %q", s.Unavailable, c.getLastError())
+	}
+	if !strings.Contains(buf.String(), "llama-server failed before ready") {
+		t.Fatalf("log = %q, want the server-failure warning on the terminal path too", buf.String())
 	}
 }
 

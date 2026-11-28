@@ -110,6 +110,12 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	now := c.deps.Clock.Now()
 	ev.Reason = c.gateReason(state, ev, doc, now)
 	stages, loadLog := c.progressFor(doc.Generation)
+	// EvProviderObserved never carries its own log, so the provider-terminal
+	// path falls back to the generation's own progress read.
+	ll := ev.LoadLog
+	if len(ll) == 0 {
+		ll = loadLog
+	}
 	next, mutate, effects := decide(state, ev, Facts{
 		Now: now, Doc: doc, InFlight: inFlight, WorkerStages: stages, WorkerLoadLog: loadLog,
 		Cfg: c.deps.Config, Budget: c.deps.Budget,
@@ -142,8 +148,9 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.deps.Log.Warn("controller: offer refused, machine denylisted for 1h", "machine_id", doc.Instance.Offer.MachineID,
 				"refused_in_row", doc.RefusedInRow+1, "start_ended", ev.Reason == "offers_refused", "err", ev.Err)
 		}
-		if ev.Kind == EvServerFailed && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
-			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ev.LoadLog, " | "))
+		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && spawnedNotHealthy(stages)
+		if (ev.Kind == EvServerFailed || terminalFailure) && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
+			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ll, " | "))
 		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
@@ -210,8 +217,8 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	}
 	if workerFailed {
 		tail := "llama-server exited before ready"
-		if n := len(ev.LoadLog); n > 0 {
-			tail = strings.Join(ev.LoadLog[max(0, n-5):], " | ")
+		if n := len(ll); n > 0 {
+			tail = strings.Join(ll[max(0, n-5):], " | ")
 		}
 		c.setLastError("worker_failed: " + tail)
 	}

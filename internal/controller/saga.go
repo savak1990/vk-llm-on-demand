@@ -39,6 +39,11 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 		return
 	}
 	doc, _, docErr := c.deps.Store.Load(ctx)
+	if docErr != nil {
+		c.warn("controller: offer search skipped", "reason", "store_load_failed", "err", docErr)
+		c.postEvent(Event{Kind: EvNoOffer, Err: docErr, Reason: "provider_error"})
+		return
+	}
 	needs := profileNeeds(cfg, bytes, doc, started)
 	f := e.filter
 	f.MinDiskGB = disk
