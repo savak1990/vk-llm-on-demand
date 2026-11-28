@@ -131,6 +131,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				Offer:     storeOffer(ev),
 				CreatedAt: f.Now,
 			}
+			p := ev.Profile
+			d.Instance.Profile = &p
 			d.Ops = append(d.Ops, store.Op{Key: fmt.Sprintf("create-%d", d.Generation), StartedAt: f.Now})
 			applyCachePlan(d, ev.CachePlan, f.Now, f.Cfg.Cache.MaxCaches, f.Budget)
 			hour := f.Now.UTC().Format("2006-01-02T15")
@@ -140,7 +142,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				d.AttemptsThisHour = store.Attempts{Hour: hour, Count: 1}
 			}
 			return nil
-		}, []Effect{effCreate{offer: ev.Offer, breakdown: ev.Breakdown, filter: ev.Filter, gen: nextGen, label: label}}
+		}, []Effect{effCreate{offer: ev.Offer, breakdown: ev.Breakdown, filter: ev.Filter, gen: nextGen, label: label, profile: ev.Profile}}
 
 	// T8: the provider confirmed creation — adopt the id and open the
 	// ledger entry; Destroying instead of Booting if Stop/budget beat
@@ -654,6 +656,7 @@ func storeOffer(ev Event) store.Offer {
 	o, b := ev.Offer, ev.Breakdown
 	return store.Offer{
 		MachineID: o.MachineID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), InetDown: o.InetDownMbps,
+		GPURAMMiB: o.GPURAMMiB, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
 		Prices: &store.OfferPrices{
 			GPUUSDPerHour: b.GPUHourly.USD(), StorageUSDPerGBMonth: o.StoragePerGBMonth.USD(),
 			DownloadUSDPerGB: o.DownloadPerGB.USD(), UploadUSDPerGB: o.UploadPerGB.USD(),

@@ -10,9 +10,6 @@ import (
 type Worker struct {
 	ModelURL             string
 	ModelSHA256          string
-	ModelParallel        int
-	KCacheType           string
-	VCacheType           string
 	WorkerImage          string
 	WorkerDeadManTimeout time.Duration
 	ProviderAPIKeyFile   string
@@ -43,20 +40,8 @@ func LoadWorker(idleShutdownTimeout time.Duration) (Worker, error) {
 	}
 
 	var err error
-	if w.ModelParallel, err = envInt("VKLLM_MODEL_PARALLEL", 1); err != nil {
-		return Worker{}, err
-	}
 	if w.WorkerDeadManTimeout, err = envDuration("VKLLM_WORKER_DEAD_MAN_TIMEOUT", idleShutdownTimeout+10*time.Minute); err != nil {
 		return Worker{}, err
-	}
-
-	w.KCacheType = envString("VKLLM_MODEL_K_CACHE_TYPE", "f16")
-	if !kvCacheTypes[w.KCacheType] {
-		return Worker{}, fmt.Errorf("config: VKLLM_MODEL_K_CACHE_TYPE must be f16, q8_0 or q4_0, got %q", w.KCacheType)
-	}
-	w.VCacheType = envString("VKLLM_MODEL_V_CACHE_TYPE", "f16")
-	if !kvCacheTypes[w.VCacheType] {
-		return Worker{}, fmt.Errorf("config: VKLLM_MODEL_V_CACHE_TYPE must be f16, q8_0 or q4_0, got %q", w.VCacheType)
 	}
 	w.ProviderAPIKeyFile = envString("VKLLM_PROVIDER_API_KEY_FILE", "/etc/vkllm/secrets/provider/VAST_API_KEY")
 	w.SSHPrivateKeyFile = envString("VKLLM_TUNNEL_SSH_KEY_FILE", "/etc/vkllm/secrets/ssh/id_ed25519")

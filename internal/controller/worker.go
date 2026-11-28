@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
 // ProbeStatus is the worker health-probe result that the future
@@ -23,7 +24,7 @@ const (
 // probing readiness, the metrics-pull tick, and the download-progress read.
 type Worker interface {
 	WorkerKey(workerSeed []byte, installationID string, gen int64) string
-	BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest
+	BuildCreate(offer provider.Offer, p store.Profile, diskGB int, label, workerKey string) provider.CreateRequest
 	Probe(ctx context.Context, rt http.RoundTripper, key, alias string) (ProbeStatus, error)
 	Scrape(ctx context.Context, rt http.RoundTripper, key string) (Throughput, error)
 	Progress(ctx context.Context, exec func(context.Context, string) ([]byte, error)) (DownloadProgress, error)

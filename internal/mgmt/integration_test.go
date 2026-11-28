@@ -47,7 +47,7 @@ var _ controller.Budget = allowAllBudget{}
 type readyWorker struct{}
 
 func (readyWorker) WorkerKey([]byte, string, int64) string { return "ac6-key" }
-func (readyWorker) BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest {
+func (readyWorker) BuildCreate(offer provider.Offer, _ store.Profile, diskGB int, label, workerKey string) provider.CreateRequest {
 	return provider.CreateRequest{OfferID: offer.ID, DiskGB: diskGB, Label: label, Env: map[string]string{"WORKER_KEY": workerKey}}
 }
 func (readyWorker) Probe(context.Context, http.RoundTripper, string, string) (controller.ProbeStatus, error) {
@@ -99,6 +99,8 @@ func TestAC6_RealControllerThroughMgmt(t *testing.T) {
 			ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80,
 			IdleShutdownEnabled: true, IdleShutdownTimeout: 1800 * time.Second,
 			ReconcileInterval: 60 * time.Second, MaxDiskGB: 200,
+			Model: config.ModelConfig{MaxContext: 1 << 20, KVBytesPerTokenF16: 32768, OverheadMiB: 1536,
+				Profiles: []config.Profile{{Slots: 1, ContextPerSlot: 4096, KVCacheType: "f16", Cache: "any"}}},
 		},
 	})
 	if err != nil {

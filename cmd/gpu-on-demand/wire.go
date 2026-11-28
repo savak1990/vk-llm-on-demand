@@ -50,18 +50,18 @@ type wireDeps struct {
 // handlers on one mux. ctl's Run must be started by the caller — wire
 // only constructs it, so a test can inspect it before starting the loop.
 func wire(d wireDeps) (http.Handler, *controller.Controller, *gateway.Gateway, error) {
-	if _, err := worker.BuildCreate(worker.CreateParams{
-		Image: d.Worker.WorkerImage, DiskGB: d.Controller.ProviderFilter.MinDiskGB, Label: "wire-validate",
-		ModelURL: d.Worker.ModelURL, ModelSHA256: d.Worker.ModelSHA256, Alias: d.ModelAlias,
-		Ctx: d.Mgmt.ModelContextSize, Parallel: d.Worker.ModelParallel,
-		KCacheType: d.Worker.KCacheType, VCacheType: d.Worker.VCacheType,
-		DeadMan: d.Worker.WorkerDeadManTimeout, WorkerKey: "wire-validate",
-	}); err != nil {
-		return nil, nil, nil, fmt.Errorf("worker config: %w", err)
+	for _, p := range d.Controller.Model.Profiles {
+		if _, err := worker.BuildCreate(worker.CreateParams{
+			Image: d.Worker.WorkerImage, DiskGB: d.Controller.ProviderFilter.MinDiskGB, Label: "wire-validate",
+			ModelURL: d.Worker.ModelURL, ModelSHA256: d.Worker.ModelSHA256, Alias: d.ModelAlias,
+			Ctx: p.ContextPerSlot, Parallel: p.Slots, KCacheType: p.KVCacheType, VCacheType: p.KVCacheType,
+			DeadMan: d.Worker.WorkerDeadManTimeout, WorkerKey: "wire-validate",
+		}); err != nil {
+			return nil, nil, nil, fmt.Errorf("worker config, profile %s: %w", p.Key(), err)
+		}
 	}
-
 	exp := worker.NewExporter()
-	w := newWorkerAdapter(d.Worker, d.ModelAlias, d.Mgmt.ModelContextSize, exp)
+	w := newWorkerAdapter(d.Worker, d.ModelAlias, exp)
 	controller.RegisterMetrics(d.Reg)
 	store.RegisterMetrics(d.Reg)
 	d.Reg.MustRegister(exp)

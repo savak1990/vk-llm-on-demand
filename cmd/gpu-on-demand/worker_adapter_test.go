@@ -10,6 +10,7 @@ import (
 	"github.com/savak1990/vk-llm-on-demand/internal/config"
 	"github.com/savak1990/vk-llm-on-demand/internal/controller"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 	"github.com/savak1990/vk-llm-on-demand/internal/worker"
 )
 
@@ -18,13 +19,17 @@ const testSHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852
 func testWorkerCfg() config.Worker {
 	return config.Worker{
 		ModelURL: "https://huggingface.co/example/model.gguf", ModelSHA256: testSHA256,
-		ModelParallel: 1, KCacheType: "f16", VCacheType: "f16",
 		WorkerImage: "ghcr.io/example/worker", WorkerDeadManTimeout: 40 * 60 * 1e9,
 	}
 }
 
+func testModelCfg() config.ModelConfig {
+	return config.ModelConfig{MaxContext: 1 << 20, KVBytesPerTokenF16: 32768, OverheadMiB: 1536,
+		Profiles: []config.Profile{{Slots: 1, ContextPerSlot: 32768, KVCacheType: "f16", Cache: "any"}}}
+}
+
 func TestWorkerAdapterWorkerKeyDelegates(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	got := a.WorkerKey([]byte("seed"), "iid", 7)
 	want := worker.WorkerKey([]byte("seed"), "iid", 7)
 	if got != want {
@@ -33,9 +38,9 @@ func TestWorkerAdapterWorkerKeyDelegates(t *testing.T) {
 }
 
 func TestWorkerAdapterBuildCreateSetsOfferIDAndStaticFields(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	offer := provider.Offer{ID: 42, Hourly: 710000}
-	req := a.BuildCreate(offer, 60, "vkllm:iid:7", "worker-key-xyz")
+	req := a.BuildCreate(offer, store.Profile{Slots: 1, ContextPerSlot: 32768, KVCacheType: "q8_0"}, 60, "vkllm:iid:7", "worker-key-xyz")
 
 	if req.OfferID != 42 {
 		t.Errorf("OfferID = %d, want 42", req.OfferID)
@@ -52,26 +57,27 @@ func TestWorkerAdapterBuildCreateSetsOfferIDAndStaticFields(t *testing.T) {
 	if req.Env["WORKER_API_KEY"] != "worker-key-xyz" {
 		t.Errorf("Env[WORKER_API_KEY] = %q", req.Env["WORKER_API_KEY"])
 	}
-	if req.Env["K_CACHE_TYPE"] != "f16" {
-		t.Errorf("Env[K_CACHE_TYPE] = %q, want f16", req.Env["K_CACHE_TYPE"])
+	if req.Env["K_CACHE_TYPE"] != "q8_0" {
+		t.Errorf("Env[K_CACHE_TYPE] = %q, want q8_0", req.Env["K_CACHE_TYPE"])
 	}
-	if req.Env["V_CACHE_TYPE"] != "f16" {
-		t.Errorf("Env[V_CACHE_TYPE] = %q, want f16", req.Env["V_CACHE_TYPE"])
+	if req.Env["V_CACHE_TYPE"] != "q8_0" {
+		t.Errorf("Env[V_CACHE_TYPE] = %q, want q8_0", req.Env["V_CACHE_TYPE"])
 	}
 }
 
 func TestWorkerAdapterBuildCreateCtxIsContextSizeTimesParallel(t *testing.T) {
-	cfg := testWorkerCfg()
-	cfg.ModelParallel = 4
-	a := newWorkerAdapter(cfg, "qwen3.6-35b-a3b", 131072, worker.NewExporter())
-	req := a.BuildCreate(provider.Offer{ID: 1}, 60, "vkllm:iid:1", "k")
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
+	req := a.BuildCreate(provider.Offer{ID: 1}, store.Profile{Slots: 4, ContextPerSlot: 131072, KVCacheType: "q8_0"}, 60, "vkllm:iid:1", "k")
+	if req.Env["PARALLEL"] != "4" {
+		t.Errorf(`Env["PARALLEL"] = %q, want "4"`, req.Env["PARALLEL"])
+	}
 	if req.Env["CTX"] != "524288" {
 		t.Errorf(`Env["CTX"] = %q, want "524288" (131072 * 4)`, req.Env["CTX"])
 	}
 }
 
 func TestWorkerAdapterProbeMapsReadinessToProbeStatus(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	// No listener on this transport: every call reaches past dial and
 	// returns the http.Client's own connection-refused error, which
 	// worker.Client.Probe already treats as Unreachable (not a failure).
@@ -99,7 +105,7 @@ func TestWorkerAdapterProgress(t *testing.T) {
 
 func TestWorkerAdapterScrapeUpdatesExporterOnSuccessAndMarksDownOnFailure(t *testing.T) {
 	exp := worker.NewExporter()
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, exp)
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", exp)
 	// Same no-listener transport: Metrics fails, Scrape must mark the
 	// exporter down and return the error rather than panic or hide it.
 	if _, err := a.Scrape(context.Background(), http.DefaultTransport, "worker-key"); err == nil {
@@ -122,7 +128,7 @@ func metricsTransport(body string) http.RoundTripper {
 }
 
 func TestWorkerAdapterScrapeSendsWorkerKey(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	if _, err := a.Scrape(context.Background(), metricsTransport(""), "wrong-key"); err == nil {
 		t.Fatal("Scrape with the wrong key: want the 401 error")
 	}
@@ -132,7 +138,7 @@ func TestWorkerAdapterScrapeSendsWorkerKey(t *testing.T) {
 }
 
 func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	got, err := a.Scrape(context.Background(), metricsTransport(
 		"# TYPE llamacpp:prompt_tokens_total counter\nllamacpp:prompt_tokens_total 2500\n"+
 			"# TYPE llamacpp:prompt_seconds_total counter\nllamacpp:prompt_seconds_total 2\n"+
@@ -148,7 +154,7 @@ func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
 }
 
 func TestWorkerAdapterScrapeWithNoGenerationGivesZeroThroughput(t *testing.T) {
-	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", worker.NewExporter())
 	got, err := a.Scrape(context.Background(), metricsTransport("llamacpp:tokens_predicted_total 0\n"), "worker-key")
 	if err != nil || got != (controller.Throughput{}) {
 		t.Fatalf("got %+v err %v, want zero Throughput", got, err)

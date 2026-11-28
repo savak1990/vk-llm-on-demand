@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
 func TestFakeWorkerKeyAndBuildCreate(t *testing.T) {
@@ -16,7 +18,7 @@ func TestFakeWorkerKeyAndBuildCreate(t *testing.T) {
 	if key == "" {
 		t.Fatal("WorkerKey: empty")
 	}
-	req := w.BuildCreate(provider.Offer{ID: 11, Hourly: 600000}, 60, "vkllm:iid:7", key)
+	req := w.BuildCreate(provider.Offer{ID: 11, Hourly: 600000}, store.Profile{Slots: 1}, 60, "vkllm:iid:7", key)
 	if req.OfferID != 11 || req.Label != "vkllm:iid:7" || req.DiskGB != 60 {
 		t.Fatalf("BuildCreate: %+v", req)
 	}
@@ -52,6 +54,7 @@ type fakeWorker struct {
 	probeCalls    int
 	keyCalls      int
 	buildCalls    int
+	lastReq       provider.CreateRequest
 	progress      DownloadProgress
 	progressSeq   []DownloadProgress // if set, each call advances up to the last entry, then repeats it
 	progressIdx   int
@@ -80,11 +83,19 @@ func (w *fakeWorker) WorkerKey(_ []byte, installationID string, gen int64) strin
 	return fmt.Sprintf("fake-key-%s-%d", installationID, gen)
 }
 
-func (w *fakeWorker) BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest {
+func (w *fakeWorker) BuildCreate(offer provider.Offer, p store.Profile, diskGB int, label, workerKey string) provider.CreateRequest {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.buildCalls++
-	return provider.CreateRequest{OfferID: offer.ID, DiskGB: diskGB, Label: label, Env: map[string]string{"WORKER_KEY": workerKey}}
+	w.lastReq = provider.CreateRequest{OfferID: offer.ID, DiskGB: diskGB, Label: label,
+		Env: map[string]string{"WORKER_KEY": workerKey, "PARALLEL": strconv.Itoa(p.Slots)}}
+	return w.lastReq
+}
+
+func (w *fakeWorker) lastCreate() provider.CreateRequest {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.lastReq
 }
 
 func (w *fakeWorker) Probe(_ context.Context, _ http.RoundTripper, key, _ string) (ProbeStatus, error) {

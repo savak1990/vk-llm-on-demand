@@ -7,6 +7,7 @@ import (
 	"github.com/savak1990/vk-llm-on-demand/internal/config"
 	"github.com/savak1990/vk-llm-on-demand/internal/controller"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 	"github.com/savak1990/vk-llm-on-demand/internal/worker"
 )
 
@@ -14,14 +15,13 @@ import (
 // controller.Worker interface; internal/worker stays unaware of
 // internal/controller, and vice versa.
 type workerAdapter struct {
-	cfg              config.Worker
-	modelAlias       string
-	modelContextSize int
-	exporter         *worker.Exporter
+	cfg        config.Worker
+	modelAlias string
+	exporter   *worker.Exporter
 }
 
-func newWorkerAdapter(cfg config.Worker, modelAlias string, modelContextSize int, exp *worker.Exporter) *workerAdapter {
-	return &workerAdapter{cfg: cfg, modelAlias: modelAlias, modelContextSize: modelContextSize, exporter: exp}
+func newWorkerAdapter(cfg config.Worker, modelAlias string, exp *worker.Exporter) *workerAdapter {
+	return &workerAdapter{cfg: cfg, modelAlias: modelAlias, exporter: exp}
 }
 
 var _ controller.Worker = (*workerAdapter)(nil)
@@ -31,14 +31,13 @@ func (a *workerAdapter) WorkerKey(seed []byte, installationID string, gen int64)
 }
 
 // BuildCreate's error path is unreachable: wire() already validates
-// these same fields once at startup via worker.BuildCreate directly.
+// every configured profile once at startup via worker.BuildCreate directly.
 // A panic here means that check and this call disagree.
-func (a *workerAdapter) BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest {
+func (a *workerAdapter) BuildCreate(offer provider.Offer, p store.Profile, diskGB int, label, workerKey string) provider.CreateRequest {
 	req, err := worker.BuildCreate(worker.CreateParams{
 		Image: a.cfg.WorkerImage, DiskGB: diskGB, Label: label,
 		ModelURL: a.cfg.ModelURL, ModelSHA256: a.cfg.ModelSHA256, Alias: a.modelAlias,
-		Ctx: a.modelContextSize, Parallel: a.cfg.ModelParallel,
-		KCacheType: a.cfg.KCacheType, VCacheType: a.cfg.VCacheType,
+		Ctx: p.ContextPerSlot, Parallel: p.Slots, KCacheType: p.KVCacheType, VCacheType: p.KVCacheType,
 		DeadMan: a.cfg.WorkerDeadManTimeout, WorkerKey: workerKey,
 	})
 	if err != nil {

@@ -33,8 +33,11 @@ func newTestController(t *testing.T) (*Controller, *fakeprovider.Fake, *fakecloc
 		WorkerSeed:     func() ([]byte, error) { return []byte("seed"), nil },
 		InstallationID: "iid", ModelAlias: "qwen3.6-35b-a3b",
 		ModelSize: modelsize.Fixed(1_000_000_000), ModelURL: "https://example.invalid/model.gguf",
-		Config: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxProvisionAttemptsPerHour: 3, IdleShutdownEnabled: true, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxDiskGB: 200},
-		Reg:    obs.NewRegistry(), // publishCostMetrics calls obs.Set*, which need obs's singleton registered, same as production wiring
+		Config: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxProvisionAttemptsPerHour: 3, IdleShutdownEnabled: true, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxDiskGB: 200,
+			Model: config.ModelConfig{MaxContext: 1 << 20, KVBytesPerTokenF16: 32768, OverheadMiB: 1536,
+				Profiles: []config.Profile{{Slots: 1, ContextPerSlot: 4096, KVCacheType: "f16", Cache: "any"}}},
+			Selection: config.SelectionConfig{MaxDownload: 10 * time.Minute}},
+		Reg: obs.NewRegistry(), // publishCostMetrics calls obs.Set*, which need obs's singleton registered, same as production wiring
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -436,5 +439,19 @@ func TestGateRefusesOfferWhoseDownloadExceedsRemainingBudget(t *testing.T) {
 	under := Event{Kind: EvOfferChosen, Breakdown: offercost.Breakdown{DownloadUSD: 500_000}}
 	if r := c.gateReason(Searching, under, doc, clk.Now()); r != "" {
 		t.Fatalf("gateReason = %q, want admit ($29.50 < $30)", r)
+	}
+}
+
+func TestDispatchCreateUsesProfile(t *testing.T) {
+	c, _, _, _, w := newTestController(t)
+	p := store.Profile{Slots: 2, ContextPerSlot: 4096, KVCacheType: "q8_0"}
+	dispatchCreate(context.Background(), c, effCreate{
+		offer:     provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPURAMMiB: 81920, DiskSpaceGB: 500},
+		breakdown: offercost.Breakdown{DiskGB: 60},
+		filter:    provider.OfferFilter{MaxHourly: 800000, MaxDownloadPerGB: 100000, MaxStoragePerGBMonth: 1000000, MinDiskGB: 60},
+		gen:       1, label: "vkllm:iid:1", profile: p,
+	})
+	if got := w.lastCreate().Env["PARALLEL"]; got != "2" {
+		t.Fatalf("PARALLEL = %q, want 2", got)
 	}
 }

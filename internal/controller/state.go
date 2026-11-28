@@ -111,6 +111,7 @@ type Event struct {
 	Filter        provider.OfferFilter
 	SearchStarted time.Time
 	CachePlan     cachePlan
+	Profile       store.Profile
 	Reason        string // "" (gate ok) | "backoff" (pacing, not a denial) | "no_offer" | "budget_exhausted" | "balance_low" | "attempts_exhausted" | "offers_refused"
 	ProviderID    provider.InstanceID
 	Err           error
@@ -149,6 +150,7 @@ type effCreate struct {
 	filter    provider.OfferFilter
 	gen       int64
 	label     string
+	profile   store.Profile
 }
 type effGet struct {
 	id  provider.InstanceID
