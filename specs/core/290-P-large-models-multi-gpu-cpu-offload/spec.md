@@ -1,7 +1,7 @@
 ---
 id: "CORE-290"
 status: "DRAFT"
-updated: "2026-11-27"
+updated: "2026-11-28"
 depends_on: ["CORE-070", "CORE-210"]
 adrs: ["0002", "0005", "0018", "0021"]
 ---
@@ -20,8 +20,9 @@ and [CORE-340](../340-P-prewarm-on-client-open/spec.md).
 
 ## Problem
 
-The model is limited by VRAM. Today the worker runs Qwen3.8-27B Q8_0
-(28.6 GB) fully on a 48 GB GPU at about 29 tokens per second. A larger
+The model is limited by VRAM. Today the worker runs Inkling 2 Mini Q8_0
+(27.8 GB, a MoE with 3.4B active parameters) fully on a 48 GB GPU; the
+dense Qwen3.8-27B before it ran at about 29 tokens per second. A larger
 model would answer better, but a dense model above about 45 GB of weights
 does not fit in VRAM, and a dense model split between GPU and CPU is very
 slow, because every token reads the CPU part from RAM.
@@ -95,7 +96,7 @@ GPUs. The spike compares the two ways for the same target model size.
 - **Fixed launch flags.** `llama-server` runs with `-ngl all`,
   `-c $CTX`, `-np $PARALLEL`, `-fa on` and no expert offload flag
   (`onstart.sh.tmpl:62-65`).
-- **Cold start.** About 3 to 6 min today for 28.6 GB. Downloads from
+- **Cold start.** About 3 to 6 min today for 27.8 GB. Downloads from
   Hugging Face ran at about 70 to 100 MB/s, so 65 GB adds about 7 to
   12 min, and 130 GB about 25 min, to every cold start until CORE-180
   (cached model volume) exists.

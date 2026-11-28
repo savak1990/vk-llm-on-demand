@@ -1,7 +1,7 @@
 ---
 id: "CORE-200"
 status: "DRAFT"
-updated: "2026-11-22"
+updated: "2026-11-28"
 depends_on: ["CORE-055", "CORE-130", "CORE-150", "CORE-190"]
 adrs: ["0002", "0004", "0011", "0012", "0015"]
 ---
@@ -26,8 +26,8 @@ The same five values are the ones that move most often in practice:
 
 | Value | Chart key today | Default | Why it moves |
 |---|---|---|---|
-| Model file | `config.model.url` + `config.model.sha256` | Qwen3.8-27B Q8_0 | trying another model or a smaller/larger quantization of the same model |
-| Model id clients send | `config.model.alias` | `qwen3.8-27b` | follows the model |
+| Model file | `config.model.url` + `config.model.sha256` | Inkling 2 Mini Q8_0 (lab value; the chart has no default) | trying another model or a smaller/larger quantization of the same model |
+| Model id clients send | `config.model.alias` | `inkling-2-mini` | follows the model |
 | GPU | `config.provider.filter.gpuName` | `RTX 6000Ada` | price and availability change hour to hour; a bigger model needs more VRAM |
 | Idle timeout | `config.lifecycle.idleShutdown.timeout` | `30m` | a long session wants 60m; a quick test wants 10m |
 | Max price per hour | `config.lifecycle.safety.maxHourlyPriceUSD` | `0.80` | a bigger GPU costs more; a quick test tolerates less |
