@@ -11,6 +11,12 @@ func Admit(o Offer, f OfferFilter) bool {
 	if o.DiskSpaceGB < float64(f.MinDiskGB) {
 		return false
 	}
+	if len(f.GPUNames) > 0 && !slices.Contains(f.GPUNames, o.GPUName) {
+		return false
+	}
+	if o.GPURAMMiB < f.MinGPURAMMiB {
+		return false
+	}
 	return !slices.Contains(f.ExcludeMachineIDs, o.MachineID)
 }
 

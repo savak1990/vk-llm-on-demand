@@ -32,3 +32,20 @@ func TestFilterBody(t *testing.T) { // AC2
 		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
 }
+
+func TestFilterBodyProfile(t *testing.T) { // AC2
+	f := defaultFilter()
+	f.GPUNames = []string{"RTX 6000Ada", "RTX PRO 5000"}
+	f.MinGPURAMMiB = 48164
+	got, err := json.MarshalIndent(buildFilterBody(f), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/filter_profile.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
+}

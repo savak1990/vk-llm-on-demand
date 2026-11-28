@@ -10,9 +10,13 @@ func buildFilterBody(f provider.OfferFilter) map[string]any {
 		"verified":       map[string]any{"eq": true},
 		"rentable":       map[string]any{"eq": true},
 		"type":           "ondemand",
+		"order":          [][]string{{"dph_total", "asc"}}, // Vast returns at most 64 offers and ignores limit; ordering keeps the cheapest
 	}
-	if f.GPUName != "" {
-		b["gpu_name"] = map[string]any{"eq": f.GPUName}
+	if len(f.GPUNames) > 0 {
+		b["gpu_name"] = map[string]any{"in": f.GPUNames}
+	}
+	if f.MinGPURAMMiB != 0 {
+		b["gpu_ram"] = map[string]any{"gte": f.MinGPURAMMiB}
 	}
 	if f.NumGPUs != 0 {
 		b["num_gpus"] = map[string]any{"eq": f.NumGPUs}

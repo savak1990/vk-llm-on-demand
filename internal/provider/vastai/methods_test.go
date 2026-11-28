@@ -95,6 +95,9 @@ func TestSearchFixture(t *testing.T) { // AC1-style: price cap and denylist appl
 		o.StoragePerGBMonth != 200000 || o.DiskSpaceGB != 120.5 || o.InetDownMbps != 900 {
 		t.Fatalf("decoded prices: %+v", o)
 	}
+	if o.GPURAMMiB != 49140 || o.GPUMemBwGBps != 763.2 || o.DLPerf != 113.0 {
+		t.Fatalf("vram fields = %d %v %v", o.GPURAMMiB, o.GPUMemBwGBps, o.DLPerf)
+	}
 }
 
 func TestGetFixture(t *testing.T) { // AC14

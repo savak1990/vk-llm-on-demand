@@ -60,7 +60,7 @@ func NewSeeded(c clock.Clock) *Fake {
 }
 
 // SetOffers stores o. Tests set only the fields they assert on, so a zero
-// speed or disk gets a value that passes every search filter.
+// speed, disk or VRAM gets a value that passes every search filter.
 func (f *Fake) SetOffers(o ...provider.Offer) {
 	o = append([]provider.Offer(nil), o...)
 	for i := range o {
@@ -69,6 +69,9 @@ func (f *Fake) SetOffers(o ...provider.Offer) {
 		}
 		if o[i].DiskSpaceGB == 0 {
 			o[i].DiskSpaceGB = 500
+		}
+		if o[i].GPURAMMiB == 0 {
+			o[i].GPURAMMiB = 81920
 		}
 	}
 	f.mu.Lock()

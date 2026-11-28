@@ -633,7 +633,7 @@ func searchFilter(f Facts) provider.OfferFilter {
 		}
 	}
 	return provider.OfferFilter{
-		GPUName:              pf.GPUName,
+		GPUNames:             f.Cfg.Selection.GPUAllowList,
 		NumGPUs:              pf.NumGPUs,
 		MinCPUCores:          pf.MinCPUCores,
 		MinCPURAMGB:          pf.MinCPURAMGB,

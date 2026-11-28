@@ -1,0 +1,43 @@
+{
+  "allocated_storage": 60,
+  "cpu_ram": {
+    "gte": 32000
+  },
+  "cuda_max_good": {
+    "gte": 12.8
+  },
+  "disk_space": {
+    "gte": 60
+  },
+  "dph_total": {
+    "lte": 0.8
+  },
+  "gpu_name": {
+    "in": [
+      "RTX 6000Ada",
+      "RTX PRO 5000"
+    ]
+  },
+  "gpu_ram": {
+    "gte": 48164
+  },
+  "inet_down_cost": {
+    "lte": 0.1
+  },
+  "order": [
+    [
+      "dph_total",
+      "asc"
+    ]
+  ],
+  "rentable": {
+    "eq": true
+  },
+  "storage_cost": {
+    "lte": 1
+  },
+  "type": "ondemand",
+  "verified": {
+    "eq": true
+  }
+}

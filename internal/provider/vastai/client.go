@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"math/rand"
 	"net/http"
 	"net/url"
@@ -244,6 +245,9 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 			InetDown     float64 `json:"inet_down"`
 			DiskBw       float64 `json:"disk_bw"`
 			CudaMaxGood  float64 `json:"cuda_max_good"`
+			GPURAM       float64 `json:"gpu_ram"`
+			GPUMemBw     float64 `json:"gpu_mem_bw"`
+			DLPerf       float64 `json:"dlperf"`
 		} `json:"offers"`
 	}
 	if err := decodeJSON(respBody, &decoded); err != nil {
@@ -259,6 +263,7 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 			DownloadPerGB: provider.FromUSD(o.InetDownCost), UploadPerGB: provider.FromUSD(o.InetUpCost), StoragePerGBMonth: provider.FromUSD(o.StorageCost),
 			DiskSpaceGB: o.DiskSpace,
 			Reliability: o.Reliability, InetDownMbps: o.InetDown, DiskBwMBps: o.DiskBw, CUDAMaxGood: o.CudaMaxGood,
+			GPURAMMiB: int(math.Round(o.GPURAM)), GPUMemBwGBps: o.GPUMemBw, DLPerf: o.DLPerf,
 		})
 	}
 	return provider.Filter(out, f), nil

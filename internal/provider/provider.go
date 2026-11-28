@@ -58,8 +58,9 @@ func (m Money) USD() float64 { return float64(m) / 1e6 }
 func FromUSD(x float64) Money { return Money(math.Round(x * 1e6)) }
 
 type OfferFilter struct {
-	GPUName              string
+	GPUNames             []string
 	NumGPUs              int
+	MinGPURAMMiB         int
 	MinCPUCores          int
 	MinCPURAMGB          int
 	MinDiskGB            int // also the disk created and the storage priced into dph_total
@@ -82,6 +83,8 @@ type Offer struct {
 	DphBase, DownloadPerGB, UploadPerGB, StoragePerGBMonth Money
 	DiskSpaceGB                                            float64
 	Reliability, InetDownMbps, DiskBwMBps, CUDAMaxGood     float64
+	GPURAMMiB                                              int
+	GPUMemBwGBps, DLPerf                                   float64
 }
 
 type CreateRequest struct {

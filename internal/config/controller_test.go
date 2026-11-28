@@ -8,7 +8,7 @@ import (
 func clearControllerEnv(t *testing.T) {
 	for _, k := range []string{
 		"VKLLM_LIFECYCLE_PROVISIONING_MODE",
-		"VKLLM_PROVIDER_FILTER_GPU_NAME", "VKLLM_PROVIDER_FILTER_NUM_GPUS",
+		"VKLLM_PROVIDER_FILTER_NUM_GPUS",
 		"VKLLM_PROVIDER_FILTER_MIN_CPU_CORES", "VKLLM_PROVIDER_FILTER_MIN_CPU_RAM_GB",
 		"VKLLM_PROVIDER_FILTER_MIN_DISK_GB", "VKLLM_PROVIDER_FILTER_MIN_RELIABILITY",
 		"VKLLM_PROVIDER_FILTER_MIN_INET_DOWN_MBPS", "VKLLM_PROVIDER_FILTER_MIN_DISK_BW_MBPS",
@@ -41,7 +41,7 @@ func TestLoadControllerDefaults(t *testing.T) {
 	if c.ProvisioningMode != "explicit" {
 		t.Errorf("ProvisioningMode = %q, want explicit", c.ProvisioningMode)
 	}
-	if c.ProviderFilter.GPUName != "L40S" || c.ProviderFilter.NumGPUs != 1 || c.ProviderFilter.MinCPUCores != 8 {
+	if c.ProviderFilter.NumGPUs != 1 || c.ProviderFilter.MinCPUCores != 8 {
 		t.Errorf("ProviderFilter = %+v", c.ProviderFilter)
 	}
 	if c.ProviderFilter.MinReliability != 0.95 || c.ProviderFilter.MinCUDA != 12.8 {
