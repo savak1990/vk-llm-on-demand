@@ -59,6 +59,7 @@ func TestLoadControllerRejectsBadModelConfig(t *testing.T) {
 		{"VKLLM_MODEL_PROFILES", `[{"slots":1,"contextPerSlot":1024,"kvCacheType":"q5_0"}]`},
 		{"VKLLM_MODEL_PROFILES", `[{"slots":1,"contextPerSlot":1024,"kvCacheType":"f16","cache":"maybe"}]`},
 		{"VKLLM_MODEL_PROFILES", `[{"slots":1,"contextPerSlot":1024,"kvCacheType":"f16","extra":1}]`},
+		{"VKLLM_MODEL_PROFILES", `[{"slots":1,"contextPerSlot":1024,"kvCacheType":"f16"}] junk`},
 		{"VKLLM_SELECTION_MAX_DOWNLOAD", "11m"},
 		{"VKLLM_SELECTION_VRAM_MARGIN_MIB", "-1"},
 	} {

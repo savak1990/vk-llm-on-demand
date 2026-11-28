@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -73,6 +74,9 @@ func loadModel() (ModelConfig, error) {
 	if err := dec.Decode(&m.Profiles); err != nil {
 		return ModelConfig{}, fmt.Errorf("config: VKLLM_MODEL_PROFILES: %w", err)
 	}
+	if dec.More() {
+		return ModelConfig{}, fmt.Errorf("config: VKLLM_MODEL_PROFILES: unexpected data after the profile list")
+	}
 	if len(m.Profiles) < 1 || len(m.Profiles) > 4 {
 		return ModelConfig{}, fmt.Errorf("config: VKLLM_MODEL_PROFILES must hold 1 to 4 profiles, got %d", len(m.Profiles))
 	}
@@ -100,7 +104,7 @@ func loadSelection(startupTimeout time.Duration) (SelectionConfig, error) {
 	var err error
 	s.GPUAllowList = envStringList("VKLLM_SELECTION_GPU_ALLOW_LIST")
 	if strings.TrimSpace(envString("VKLLM_SELECTION_GPU_ALLOW_LIST", "")) == "" {
-		s.GPUAllowList = defaultGPUAllowList
+		s.GPUAllowList = slices.Clone(defaultGPUAllowList)
 	} else if len(s.GPUAllowList) == 0 {
 		return SelectionConfig{}, fmt.Errorf("config: VKLLM_SELECTION_GPU_ALLOW_LIST must name at least one GPU")
 	}
