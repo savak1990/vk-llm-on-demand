@@ -179,8 +179,9 @@ and searches again, so the loop runs again without that machine.
   `needMiB`, `gpuRamMiB`. Written in the T5 CAS; recovery reads it.
 - `Rental`: the same profile fields, `vramUsedMiB`, `vramTotalMiB`,
   `modelBufMiB`, `kvBufMiB`, `computeBufMiB`, `gpuMemBwGBps`, `dlperf`,
-  and `tokensPerSecond` (the last non-zero
-  `llamacpp:predicted_tokens_seconds` sample while Ready).
+  and `tokensPerSecond` (the scrape's average generated tokens per second
+  since llama-server started (lifetime counters), for this generation,
+  rounded to 0.1; the running rental shows the live value).
 - `PairDenylist`: `{profileKey, gpuName, gpuRamMiB, until}`.
 - `VramFloors`: `{profileKey, minGpuRamMiB, until}`; a later entry for the
   same profile replaces an earlier one only when its floor is higher.
