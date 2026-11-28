@@ -186,9 +186,10 @@ and searches again, so the loop runs again without that machine.
 
 ### Server failure
 
-A create that becomes terminal before Ready, when the last progress read
-shows `fail_server` (or `server_spawn` without `server_healthy`), closes
-its op with `server_failed`, adds the pair to `PairDenylist` for 24 h and
+When a progress read in Loading shows `fail_server`, the controller
+destroys the instance at once; a create that becomes terminal before
+Ready after `server_spawn` without `server_healthy` counts the same. Either
+case closes its op with `server_failed`, adds the pair to `PairDenylist` for 24 h and
 increments `ServerFailedInRow`. At 2 the controller writes desired
 `STOPPED` with reason `worker_failed`, and `lastError` carries the load
 log lines. `fail_download` and `fail_checksum` keep their behavior.
@@ -240,7 +241,9 @@ log lines. `fail_download` and `fail_checksum` keep their behavior.
    `ServerFailedInRow`; the server-failure rule in `decide.go`.
 7. Worker: profile from the instance, load log, VRAM markers, the 60 s
    wait (golden script test).
-8. Status, CLI, metric.
+8. Status, CLI, metric. The worker adapter scrapes `/metrics` with the
+   worker key (today it sends none and gets 401), so `tokensPerSecond`
+   has samples.
 9. Gitops: profiles, the model URL pinned to a commit, remove `gpu` and
    the old model keys, update `gitops-check.sh`.
 10. One prod start (AC8) and Evidence; update the lab VRAM constants.
