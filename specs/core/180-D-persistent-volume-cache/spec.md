@@ -24,7 +24,7 @@ gives the rental records that this spec extends.
 **Risk:** medium — a forgotten volume bills with nothing using it; a wrong attach serves stale weights
 **Estimated effort:** 1 to 2 days after CORE-320
 **Recommended model:** standard
-**Depends on:** [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-220](../220-A-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-320](../320-D-vast-volume-spike/spec.md)
+**Depends on:** [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-220](../220-D-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-320](../320-D-vast-volume-spike/spec.md)
 
 ## Problem
 

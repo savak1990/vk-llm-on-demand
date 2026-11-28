@@ -1,15 +1,18 @@
 ---
 id: "CORE-220"
-status: "IN_PROGRESS"
-updated: "2026-11-23"
+status: "DONE"
+updated: "2026-11-28"
 depends_on: ["CORE-050", "CORE-055", "CORE-060", "CORE-070", "CORE-100", "CORE-130", "CORE-210"]
 adrs: ["0019", "0007", "0010", "0011", "0012", "0006", "0018"]
 ---
 
 # 220 — Automatic GPU start from a chat client
 
-**Status note:** IN_PROGRESS (2026-11-23), implementation under way on
-branch core-220-design. Problem written 2026-11-22 while
+**Status note:** DONE (2026-11-28). Merged as PR #54 with follow-ups in
+#59; released as v0.3.0 and v0.3.1 and promoted in #55 and #60, with the
+1200 s route timeout in vk-lab-platform#119. AC14–AC16 waived by the
+operator, who has used on-demand start daily since v0.3.0 (see Evidence).
+Problem written 2026-11-22 while
 designing the Open WebUI front end (CORE-230), which ships first with a
 manual start. Design agreed with the user on 2026-11-23 in a question-by-
 question review; the decisions are recorded in ADR 0019. Facts about the
@@ -408,13 +411,16 @@ message, which has already started the GPU, and `Demand` coalesces.
 
 ## Definition of done
 
-- [ ] AC1–AC13 and AC17 pass (tier 1/2); AC14–AC16 recorded under Evidence.
-- [ ] `make specs-check go-build go-test go-lint helm-lint helm-template`
+- [x] AC1–AC13 and AC17 pass (tier 1/2); AC14–AC16 waived by the operator
+      (see Evidence).
+- [x] `make specs-check go-build go-test go-lint helm-lint helm-template`
       all exit 0.
-- [ ] `vk-lab-platform` PR merged: `provisioningMode: on-demand`, route
-      timeout 1200 s.
-- [ ] README documents on-demand mode, its cost risk and Msty's result.
-- [ ] Status DONE, folder renamed `220-D-...`, Evidence filled.
+- [x] `vk-lab-platform` PR merged: route timeout 1200 s (#119).
+      `provisioningMode: on-demand` is set in this repository's
+      `gitops/values.yaml` (#55), which the platform renders.
+- [x] README documents on-demand mode and its cost risk; Msty's result is
+      waived with AC14 and stays "unconfirmed" in the client table.
+- [x] Status DONE, folder renamed `220-D-...`, Evidence filled.
 
 ## Open questions
 
@@ -426,4 +432,19 @@ message, which has already started the GPU, and `Demand` coalesces.
 
 ## Evidence
 
-None yet.
+2026-11-28, main at `9e1a9b3`: AC1–AC13 and AC17 are covered by
+`TestDemandStartsOnceAndRecordsOrigin`, `TestDemandDeniedByAttemptsCap`,
+`TestExpiredDemandCancelsDemandStart`, `TestExpiredDemandKeepsExplicitStart`,
+`TestExplicitStartAdoptsDemandStart`, `TestDemandNeverMovesIdleDeadline`,
+`TestRestartRearmsDemandDeadline`, `TestParseProgress`,
+`TestOnDemandNonStreamStartsAndRefuses`, `TestOnDemandNonStreamDenied`,
+`TestExplicitModeBodyUnchanged`, `TestHeldStreamProgressThenAnswer`,
+`TestHeldStreamVisibleLineFirst`, `TestHeldStreamHeartbeatAndTicker`,
+`TestHeldStreamDenied`, `TestOnDemandQueueFull`, `TestStripProgress*` and
+`TestStartWalkWithProgress`.
+
+2026-11-28: AC14–AC16 (live client runs, cancel during `ALLOCATING`)
+waived by the operator. On-demand mode has served the lab since v0.3.0
+(promoted in #55) and still does at v0.4.5; the operator confirmed it
+works in daily use. No per-client result and no Msty result are recorded.
+The `retryAfter` question keeps its 360 s default.
