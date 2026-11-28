@@ -2,7 +2,6 @@ package offercost
 
 const mib = 1 << 20
 
-// VRAM holds a model's measured VRAM constants.
 type VRAM struct {
 	KVBytesPerTokenF16 int64
 	PerSlotMiB         int
