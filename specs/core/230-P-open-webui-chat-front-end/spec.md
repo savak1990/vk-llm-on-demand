@@ -147,6 +147,7 @@ change rolls the pod; `make gitops-check` keeps them equal to
 | `SEARXNG_QUERY_URL` | `http://searxng.chat.svc:8080/search?q=<query>` | |
 | `WEB_SEARCH_RESULT_COUNT` | `3` | |
 | `BYPASS_WEB_SEARCH_EMBEDDING_AND_RETRIEVAL` | `true` | results go to the model directly; no embedding model runs in the pod |
+| `DEFAULT_MODEL_METADATA` | `{"capabilities":{"vision":false,"file_upload":false},"defaultFeatureIds":["web_search"]}` | every new chat starts with web search on; the worker runs without a vision projector and uploads are off. A value saved on a model in the admin panel wins over it |
 | `RAG_EMBEDDING_ENGINE` | `openai` | the local SentenceTransformers model is never loaded (it costs 500–800 MB); nothing calls it, because uploads are off and search bypasses embedding |
 | `USER_PERMISSIONS_CHAT_FILE_UPLOAD` | `false` | no volume; a file over 1 MiB gets 413 from the gateway; admins bypass user permissions |
 | `ENABLE_API_KEYS`, `USER_PERMISSIONS_FEATURES_API_KEYS` | `false` | one static key reaches the gateway |

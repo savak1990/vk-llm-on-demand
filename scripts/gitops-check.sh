@@ -151,6 +151,10 @@ done
   echo "gitops-check: ENABLE_PASSWORD_AUTH must stay true: it is the admin's break-glass login" >&2
   exit 1
 }
+env_of DEFAULT_MODEL_METADATA | yq -p json -e '(.defaultFeatureIds | contains(["web_search"])) and .capabilities.vision == false and .capabilities.file_upload == false' >/dev/null 2>&1 || {
+  echo "gitops-check: DEFAULT_MODEL_METADATA must turn web search on for new chats and vision and file upload off (no projector, no upload volume)" >&2
+  exit 1
+}
 [ "$(yq 'select(.kind == "ConfigMap" and .metadata.name == "open-webui-config") | .data.GOOGLE_REDIRECT_URI' "$tmp/chat.yaml")" = "https://chat.lab.example.com/oauth/google/login/callback" ] || {
   echo "gitops-check: open-webui-config must render GOOGLE_REDIRECT_URI https://chat.<fqdn>/oauth/google/login/callback" >&2
   exit 1

@@ -95,6 +95,9 @@ open-webui:
       value: "3"
     - name: BYPASS_WEB_SEARCH_EMBEDDING_AND_RETRIEVAL
       value: "true"
+    # Applies to every model; a value saved on a model in the admin panel wins.
+    - name: DEFAULT_MODEL_METADATA
+      value: '{"capabilities":{"vision":false,"file_upload":false},"defaultFeatureIds":["web_search"]}'
     - name: RAG_EMBEDDING_ENGINE
       value: openai
     # Unset, Open WebUI's RAG call falls back to the public OpenAI API,
