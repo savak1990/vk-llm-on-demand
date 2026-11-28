@@ -84,7 +84,7 @@ func RegisterMetrics(reg prometheus.Registerer) {
 	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan"} {
 		shutdownsTotal.WithLabelValues(r)
 	}
-	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused"} {
+	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "worker_failed"} {
 		provisionAttemptsTotal.WithLabelValues(o)
 	}
 	for _, o := range []string{"ok", "retryable", "terminal", "fatal"} {
@@ -151,6 +151,8 @@ func shutdownReason(state, next State, ev Event, inFlight int, doc store.Documen
 	switch {
 	case isCreatingThroughDraining(state) && ev.Kind == EvProviderObserved && ev.Status.Terminal() && next == Destroying:
 		return "failure", true
+	case isCreatingBootingOrLoading(state) && ev.Kind == EvServerFailed && next == Destroying:
+		return "failure", true
 	case isCreatingBootingOrLoading(state) && (ev.Kind == EvStop || ev.Kind == EvBudgetExhausted) && next == Destroying:
 		return manualOrBudget(ev), true
 	case state == Ready && (ev.Kind == EvIdleTimer || ev.Kind == EvTick) && next == Draining &&
@@ -196,7 +198,7 @@ func provisionOutcome(state, next State, ev Event) (string, bool) {
 		return "refused", true
 	case state == Creating && next == Idle && ev.Kind == EvCreateFailed:
 		return "provider_error", true
-	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvProviderObserved && ev.Status.Terminal():
+	case isCreatingBootingOrLoading(state) && next == Destroying && (ev.Kind == EvProviderObserved && ev.Status.Terminal() || ev.Kind == EvServerFailed):
 		return "failed_status", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvDeadlineExpired:
 		return "deadline_exceeded", true
@@ -221,6 +223,8 @@ func provisionDenialOutcome(reason string) (string, bool) {
 		return "no_offer", true
 	case "attempts_exhausted":
 		return "attempts_exhausted", true
+	case "worker_failed":
+		return "worker_failed", true
 	case "budget_exhausted", "balance_low":
 		return "budget_exhausted", true
 	default:

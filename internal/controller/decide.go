@@ -38,6 +38,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			setStartOrigin(d, ev)
 			d.Desired = store.DesiredRunning
 			d.RefusedInRow = 0
+			resetServerFailures(d, ev)
 			return nil
 		}, nil
 
@@ -69,6 +70,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			if ev.Kind == EvStart {
 				setStartOrigin(d, ev)
 				d.RefusedInRow = 0
+				resetServerFailures(d, ev)
 			}
 			d.Desired = store.DesiredRunning
 			return nil
@@ -88,6 +90,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			}
 			setStartOrigin(d, ev)
 			d.Desired = store.DesiredRunning
+			resetServerFailures(d, ev)
 			return nil
 		}, nil
 
@@ -286,6 +289,16 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, []Effect{effProbe{gen: ev.Gen}}
 
+	case isCreatingBootingOrLoading(state) && ev.Kind == EvServerFailed:
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			serverFailure(d, ev.LoadLog, f.Now)
+			return nil
+		}, nil
+
 	// T14: the poster already counted two consecutive non-Ready
 	// observations — destroy; only after Ready does this also flip
 	// desired to STOPPED.
@@ -296,9 +309,12 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				return errStale
 			}
 			d.Instance.State = Destroying.String()
-			if before {
+			switch {
+			case before && spawnedNotHealthy(f.WorkerStages) && opOpen(d, createOpKey(d.Generation)):
+				serverFailure(d, nil, f.Now)
+			case before:
 				finishOp(d, createOpKey(d.Generation), "failed_status", f.Now)
-			} else {
+			default:
 				d.Desired = store.DesiredStopped
 			}
 			return nil
@@ -522,6 +538,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				d.Instance.IdleDeadline = &deadline
 			}
 			finishOp(d, createOpKey(d.Generation), "ready", f.Now)
+			d.ServerFailedInRow = 0
 			return nil
 		}, nil
 
@@ -529,6 +546,12 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 	// unchanged — that is itself the intended behavior, not a gap.
 	default:
 		return state, nil, nil
+	}
+}
+
+func resetServerFailures(d *store.Document, ev Event) {
+	if originOf(ev) == originExplicit {
+		d.ServerFailedInRow = 0
 	}
 }
 
