@@ -19,13 +19,21 @@ func renderStatus(w io.Writer, doc statusDoc) {
 	}
 	_, _ = fmt.Fprintf(tw, "State\t%s\n", state)
 
-	if doc.Instance == nil {
+	switch {
+	case doc.Instance == nil:
 		_, _ = fmt.Fprintf(tw, "GPU\t—\n")
-	} else {
+	case doc.Model.Profile != nil:
+		gb := (doc.Model.Profile.GPURAMMiB + 512) / 1024
+		_, _ = fmt.Fprintf(tw, "GPU\t%s (%d GB)\n", doc.Instance.GPU, gb)
+	default:
 		_, _ = fmt.Fprintf(tw, "GPU\t%s\n", doc.Instance.GPU)
 	}
 
-	_, _ = fmt.Fprintf(tw, "Model\t%s (%d tokens per session)\n", doc.Model.Alias, doc.Model.ContextSize)
+	if p := doc.Model.Profile; p != nil {
+		_, _ = fmt.Fprintf(tw, "Model\t%s, profile %d × %d %s\n", doc.Model.Alias, p.Slots, p.ContextPerSlot, p.KVCacheType)
+	} else {
+		_, _ = fmt.Fprintf(tw, "Model\t%s (%d tokens per session)\n", doc.Model.Alias, doc.Model.ContextSize)
+	}
 
 	readyStr := "no"
 	if doc.Ready {

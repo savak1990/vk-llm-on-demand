@@ -35,6 +35,12 @@ type statusDoc struct {
 	Model struct {
 		Alias       string `json:"alias"`
 		ContextSize int    `json:"contextSize"`
+		Profile     *struct {
+			Slots          int    `json:"slots"`
+			ContextPerSlot int    `json:"contextPerSlot"`
+			KVCacheType    string `json:"kvCacheType"`
+			GPURAMMiB      int    `json:"gpuRamMiB"`
+		} `json:"profile"`
 	} `json:"model"`
 	Ready                    bool       `json:"ready"`
 	UptimeSeconds            int64      `json:"uptimeSeconds"`

@@ -330,6 +330,23 @@ func TestRentalEndMergesWorkerStages(t *testing.T) {
 	}
 }
 
+func TestRentalCarriesProfileAndVRAM(t *testing.T) {
+	d, _ := store.NewDocument("iid")
+	d.Generation = 3
+	p := store.Profile{Slots: 4, ContextPerSlot: 262144, KVCacheType: "q8_0", EstimateMiB: 46116, GPURAMMiB: 73415}
+	d.Instance = &store.Instance{Profile: &p, Offer: store.Offer{MachineID: 9, GPU: "RTX PRO 5000", GPURAMMiB: 73415, GPUMemBwGBps: 1057, DLPerf: 171.6}}
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	d.StartOrigin = "cli"
+	openRental(&d, rentalInput{now: now})
+	w := &workerStages{gen: 3, vramUsedMiB: 45012, vramTotalMiB: 73415, modelBufMiB: 26532, kvBufMiB: 17408, computeBufMiB: 1211}
+	r := findRental(&d, 3)
+	endRental(&d, r, rentalInput{now: now.Add(time.Hour), outcome: "idle", worker: w, tokensPerSecond: 61.5})
+	r = &d.Rentals[len(d.Rentals)-1]
+	if r.Profile == nil || r.Profile.Key() != "4x262144-q8_0" || r.VRAMUsedMiB != 45012 || r.KVBufMiB != 17408 || r.TokensPerSecond != 61.5 || r.DLPerf != 171.6 {
+		t.Fatalf("rental = %+v", r)
+	}
+}
+
 func TestRentalEndRecordsTokensPerSecond(t *testing.T) {
 	d, _ := store.NewDocument("iid")
 	d.Generation = 5

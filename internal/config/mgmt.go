@@ -6,7 +6,6 @@ import "fmt"
 type Mgmt struct {
 	ProviderName       string
 	ModelAlias         string
-	ModelContextSize   int
 	ShutdownAllowForce bool
 	RateLimitPerKeyRPM int
 }
@@ -20,9 +19,6 @@ func LoadMgmt() (Mgmt, error) {
 
 	m.ProviderName = envString("VKLLM_PROVIDER_NAME", "vastai")
 	m.ModelAlias = envString("VKLLM_MODEL_ALIAS", "qwen3.6-35b-a3b")
-	if m.ModelContextSize, err = envInt("VKLLM_MODEL_CONTEXT_SIZE", 32768); err != nil {
-		return Mgmt{}, err
-	}
 	if m.ShutdownAllowForce, err = envBool("VKLLM_LIFECYCLE_SHUTDOWN_ALLOW_FORCE", false); err != nil {
 		return Mgmt{}, err
 	}

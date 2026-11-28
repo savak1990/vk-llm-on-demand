@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,42 @@ func TestRentalsGolden(t *testing.T) {
 	}
 	if buf.String() != string(want) {
 		t.Errorf("got:\n%s\nwant:\n%s", buf.String(), want)
+	}
+}
+
+const rentalProfileJSON = `{"rentals":[
+ {"gen":2,"startedAt":"2026-11-25T12:54:00Z","outcome":"ready","geo":"South Korea, KR","dph":0.637,
+  "profile":{"slots":2,"contextPerSlot":262144,"estimateMiB":37092},"vramUsedMiB":36800}]}`
+
+const rentalNoProfileJSON = `{"rentals":[
+ {"gen":1,"startedAt":"2026-11-25T09:37:40Z","outcome":"ready","geo":"Quebec, CA","dph":0.643}]}`
+
+func TestRentalsProfileAndVRAMColumns(t *testing.T) {
+	var withProfile, withoutProfile rentalsDoc
+	if err := json.Unmarshal([]byte(rentalProfileJSON), &withProfile); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if err := json.Unmarshal([]byte(rentalNoProfileJSON), &withoutProfile); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+
+	var buf bytes.Buffer
+	renderRentals(&buf, withProfile.Rentals)
+	out := buf.String()
+	if !strings.Contains(out, "PROFILE") || !strings.Contains(out, "VRAM") {
+		t.Fatalf("header = %q, want PROFILE and VRAM columns", out)
+	}
+	if !strings.Contains(out, "2×262144") || !strings.Contains(out, "37092/36800") {
+		t.Fatalf("profiled rental = %q", out)
+	}
+
+	buf.Reset()
+	renderRentals(&buf, withoutProfile.Rentals)
+	row := strings.Split(buf.String(), "\n")[1]
+	cols := strings.Fields(row)
+	// GEN(1) STARTED(2) UTC(1) WHERE(2) $/H(1) -> PROFILE and VRAM are cols[7] and cols[8].
+	if cols[7] != "-" || cols[8] != "-" {
+		t.Fatalf("no-profile row = %q, want - in PROFILE and VRAM", row)
 	}
 }
 

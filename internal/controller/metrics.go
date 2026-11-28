@@ -64,6 +64,11 @@ var (
 	cacheDeletedTotal          = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "vkllm_cache_volumes_deleted_total"}, []string{"reason"})
 	cacheChecksumMismatchTotal = prometheus.NewCounter(prometheus.CounterOpts{Name: "vkllm_cache_checksum_mismatch_total"})
 	cacheDeleteFailuresTotal   = prometheus.NewCounter(prometheus.CounterOpts{Name: "vkllm_cache_delete_failures_total"})
+
+	vramEstimateErrorMiB = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "vkllm_vram_estimate_error_mib",
+		Help: "VRAM used minus the estimate, last rental with a measurement.",
+	})
 )
 
 // RegisterMetrics registers this package's collectors; main calls it once.
@@ -73,7 +78,8 @@ func RegisterMetrics(reg prometheus.Registerer) {
 		gpuIdleDeadlineSeconds, gpuLastInferenceFinishedSeconds,
 		destroyAttemptsTotal, orphansDestroyedTotal, reconcileRunsTotal,
 		instanceHourlyPriceUSD, cacheLookupsTotal, cacheVolumesGauge,
-		cacheDeletedTotal, cacheChecksumMismatchTotal, cacheDeleteFailuresTotal)
+		cacheDeletedTotal, cacheChecksumMismatchTotal, cacheDeleteFailuresTotal,
+		vramEstimateErrorMiB)
 	// Every declared stage must appear in /metrics at process start.
 	for _, stage := range []string{"search", "create", "boot", "link", "download", "load", "ready", "first_token"} {
 		coldstartStageSeconds.WithLabelValues(stage)
@@ -266,4 +272,13 @@ func recordDocGauges(doc store.Document, state State, inFlight int, now time.Tim
 	for _, s := range []string{store.CacheSeeding, store.CacheReady, store.CacheDeleting} {
 		cacheVolumesGauge.WithLabelValues(s).Set(volumes[s])
 	}
+
+	vramErr := 0.0
+	for i := len(doc.Rentals) - 1; i >= 0; i-- {
+		if r := doc.Rentals[i]; r.Profile != nil && r.VRAMUsedMiB > 0 {
+			vramErr = float64(r.VRAMUsedMiB - r.Profile.EstimateMiB)
+			break
+		}
+	}
+	vramEstimateErrorMiB.Set(vramErr)
 }

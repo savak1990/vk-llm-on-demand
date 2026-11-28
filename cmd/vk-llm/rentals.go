@@ -10,15 +10,21 @@ import (
 )
 
 type rentalDoc struct {
-	Gen             int64            `json:"gen"`
-	StartedAt       time.Time        `json:"startedAt"`
-	ReadyAt         *time.Time       `json:"readyAt"`
-	Outcome         string           `json:"outcome"`
-	Geo             string           `json:"geo"`
-	DPH             float64          `json:"dph"`
-	Stages          map[string]int64 `json:"stages"`
-	DownloadMBps    float64          `json:"downloadMBps"`
-	TokensPerSecond float64          `json:"tokensPerSecond"`
+	Gen          int64            `json:"gen"`
+	StartedAt    time.Time        `json:"startedAt"`
+	ReadyAt      *time.Time       `json:"readyAt"`
+	Outcome      string           `json:"outcome"`
+	Geo          string           `json:"geo"`
+	DPH          float64          `json:"dph"`
+	Stages       map[string]int64 `json:"stages"`
+	DownloadMBps float64          `json:"downloadMBps"`
+	Profile      *struct {
+		Slots          int `json:"slots"`
+		ContextPerSlot int `json:"contextPerSlot"`
+		EstimateMiB    int `json:"estimateMiB"`
+	} `json:"profile"`
+	VRAMUsedMiB     int     `json:"vramUsedMiB"`
+	TokensPerSecond float64 `json:"tokensPerSecond"`
 }
 
 type rentalsDoc struct {
@@ -50,7 +56,7 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tWHERE\t$/H\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tTOK/S\tOUTCOME")
+	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tWHERE\t$/H\tPROFILE\tVRAM\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tTOK/S\tOUTCOME")
 	for _, r := range rentals {
 		download := stageMMSS(r.Stages, "download")
 		if download != "-" && r.DownloadMBps > 0 {
@@ -68,8 +74,15 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		if outcome == "" {
 			outcome = "starting"
 		}
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%.3f\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, r.DPH,
+		profile, vram := "-", "-"
+		if r.Profile != nil {
+			profile = fmt.Sprintf("%d×%d", r.Profile.Slots, r.Profile.ContextPerSlot)
+			if r.VRAMUsedMiB > 0 {
+				vram = fmt.Sprintf("%d/%d", r.Profile.EstimateMiB, r.VRAMUsedMiB)
+			}
+		}
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%.3f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, r.DPH, profile, vram,
 			stageMMSS(r.Stages, "boot"), download, stageMMSS(r.Stages, "load"), total, speed, outcome)
 	}
 	_ = tw.Flush()
