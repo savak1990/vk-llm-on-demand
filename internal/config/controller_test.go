@@ -22,9 +22,14 @@ func clearControllerEnv(t *testing.T) {
 		"VKLLM_CONTROLLER_RECONCILE_INTERVAL",
 		"VKLLM_TUNNEL_DIALER", "VKLLM_TUNNEL_DIRECT_ADDR",
 		"VKLLM_CACHE_MAX_CACHES", "VKLLM_CACHE_RETENTION", "VKLLM_CACHE_PREFER_THRESHOLD", "VKLLM_CACHE_MAX_STORAGE_PRICE_USD_PER_GB_MONTH",
+		"VKLLM_MODEL_MAX_CONTEXT", "VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16",
+		"VKLLM_MODEL_VRAM_PER_SLOT_MIB", "VKLLM_MODEL_VRAM_OVERHEAD_MIB", "VKLLM_MODEL_PROFILES",
+		"VKLLM_SELECTION_GPU_ALLOW_LIST", "VKLLM_SELECTION_VRAM_MARGIN_MIB", "VKLLM_SELECTION_MAX_DOWNLOAD",
 	} {
 		t.Setenv(k, "")
 	}
+	t.Setenv("VKLLM_MODEL_MAX_CONTEXT", "1048576")
+	t.Setenv("VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16", "32768")
 }
 
 func TestLoadControllerDefaults(t *testing.T) {
@@ -54,7 +59,7 @@ func TestLoadControllerDefaults(t *testing.T) {
 	if c.StartupTimeout != 15*time.Minute {
 		t.Errorf("StartupTimeout = %v", c.StartupTimeout)
 	}
-	if c.MaxHourlyPriceUSD != 0.80 || c.MaxLifetime != 12*time.Hour || c.MaxInstanceSpendUSD != 0 || c.MaxProvisionAttemptsPerHour != 3 {
+	if c.MaxHourlyPriceUSD != 0.70 || c.MaxLifetime != 12*time.Hour || c.MaxInstanceSpendUSD != 0 || c.MaxProvisionAttemptsPerHour != 3 {
 		t.Errorf("safety fields = %+v", c)
 	}
 	if c.ReconcileInterval != 60*time.Second {
@@ -116,6 +121,7 @@ func TestLoadControllerMalformedDuration(t *testing.T) {
 }
 
 func TestLoadControllerDemandGrace(t *testing.T) {
+	clearControllerEnv(t)
 	c, err := LoadController()
 	if err != nil {
 		t.Fatalf("LoadController: %v", err)

@@ -26,7 +26,7 @@ func LoadBudget() (Budget, error) {
 	if b.WarnFraction, err = envFloat("VKLLM_BUDGET_WARN_FRACTION", 0.8); err != nil {
 		return Budget{}, err
 	}
-	if b.MaxHourlyPriceUSD, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD", 0.80); err != nil {
+	if b.MaxHourlyPriceUSD, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD", 0.70); err != nil {
 		return Budget{}, err
 	}
 	if b.MaxMonthlyUSD, err = envFloat("VKLLM_BUDGET_MAX_MONTHLY_USD", 100); err != nil {

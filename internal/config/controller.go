@@ -37,7 +37,9 @@ type Controller struct {
 	TunnelDialer     string
 	TunnelDirectAddr string
 
-	Cache CacheConfig
+	Cache     CacheConfig
+	Model     ModelConfig
+	Selection SelectionConfig
 }
 
 // CacheConfig bounds the model cache on Vast.ai volumes.
@@ -117,7 +119,13 @@ func LoadController() (Controller, error) {
 	if c.StartupTimeout, err = envDuration("VKLLM_LIFECYCLE_STARTUP_TIMEOUT", 15*time.Minute); err != nil {
 		return Controller{}, err
 	}
-	if c.MaxHourlyPriceUSD, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD", 0.80); err != nil {
+	if c.Model, err = loadModel(); err != nil {
+		return Controller{}, err
+	}
+	if c.Selection, err = loadSelection(c.StartupTimeout); err != nil {
+		return Controller{}, err
+	}
+	if c.MaxHourlyPriceUSD, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD", 0.70); err != nil {
 		return Controller{}, err
 	}
 	if c.MaxDownloadPriceUSDPerGB, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_DOWNLOAD_PRICE_USD_PER_GB", 0.10); err != nil {

@@ -23,8 +23,8 @@ func TestLoadBudgetDefaults(t *testing.T) {
 	if b.WarnFraction != 0.8 {
 		t.Errorf("WarnFraction = %v, want 0.8", b.WarnFraction)
 	}
-	if b.MaxHourlyPriceUSD != 0.80 {
-		t.Errorf("MaxHourlyPriceUSD = %v, want 0.80", b.MaxHourlyPriceUSD)
+	if b.MaxHourlyPriceUSD != 0.70 {
+		t.Errorf("MaxHourlyPriceUSD = %v, want 0.70", b.MaxHourlyPriceUSD)
 	}
 }
 
