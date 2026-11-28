@@ -38,6 +38,7 @@ func TestParseProgressVRAMAndLog(t *testing.T) {
 		"VKLLM_LOG ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000.00 MiB on device 0: cudaMalloc failed: out of memory\n" +
 		"VKLLM_LOG llama_init_from_model: failed to initialize the context\n" +
 		"VKLLM_VRAM\n" +
+		"VKLLM_BUF a b c\n" +
 		"VKLLM_BYTES 27820099264\n")
 	p, err := ParseProgress(out)
 	if err != nil {

@@ -60,7 +60,7 @@ boot() {
   unset LLAMA_ARG_HOST LLAMA_ARG_PORT
   st server_spawn
   exec /app/llama-server --host 127.0.0.1 --port 8080 --model "$M" \
-    -c "$CTX" -np "$PARALLEL" -ngl "${NGL:-all}" -fa on --no-mmproj --metrics --jinja \
+    -c "$CTX" -np "$PARALLEL" -ngl "${NGL:-all}" -fa on --no-mmproj --metrics --jinja -lv 4 \
     --cache-type-k "$K_CACHE_TYPE" --cache-type-v "$V_CACHE_TYPE" \
     --reasoning-format "$REASONING_FORMAT" --api-key "$WORKER_API_KEY" \
     --timeout 600 --alias "$MODEL_ALIAS" > >(awk -v f="$G" '!d&&n<400{print>f;fflush(f);n++}/listening/{d=1}') 2>&1
@@ -74,7 +74,7 @@ while sleep "${POLL_SECONDS:-15}"; do
     rc=0
     wait "$bp" || rc=$?
     case $rc in 2 | 3) exit "$rc" ;; esac
-    { tail -n 20 "$G" | grep -vF "$WORKER_API_KEY" | sed 's/^/VKLLM_LOG /'; } >>"$L" 2>/dev/null || true
+    { tail -n 20 "$G" | cut -c1-2000 | grep -vF "$WORKER_API_KEY" | grep -v api_key | sed 's/^/VKLLM_LOG /'; } >>"$L" 2>/dev/null || true
     st fail_server
     sleep "${FAIL_WAIT_SECONDS:-60}"
     fail fail_server 4
@@ -82,7 +82,7 @@ while sleep "${POLL_SECONDS:-15}"; do
   if [ "$up" = 0 ] && curl -sf -o /dev/null "$U/health"; then
     up=1 && st server_healthy
     { nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits -i 0 | awk -F', *' '{print "VKLLM_VRAM",$1,$2}'
-      awk '/CUDA0 model buffer size/{m+=$(NF-1)}/CUDA0 KV buffer size/{k+=$(NF-1)}/CUDA0 compute buffer size/{c+=$(NF-1)}END{print "VKLLM_BUF",m+0,k+0,c+0}' "$G"; } >>"$L" 2>/dev/null || true
+      awk '/CUDA0 model buffer size/{m+=$(NF-1)}/CUDA0 KV buffer size/{k+=$(NF-1)}/CUDA0 compute buffer size/{c+=$(NF-1)}END{printf "VKLLM_BUF %.2f %.2f %.2f\n",m+0,k+0,c+0}' "$G"; } >>"$L" 2>/dev/null || true
   fi
   m=$(printf 'header = "Authorization: Bearer %s"\n' "$WORKER_API_KEY" | curl -sf -K - "$U/metrics") || m=
   b=$(awk '$1=="llamacpp:requests_processing"{print $2+0}' <<<"$m")
