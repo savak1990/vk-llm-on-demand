@@ -19,7 +19,7 @@ reprices the ranked list that this spec builds.
 **Risk:** medium — a VRAM estimate that is too low fails the load; a filter that is too wide rents a slow or broken card
 **Estimated effort:** 2 to 3 days
 **Recommended model:** standard
-**Depends on:** [CORE-020](../020-D-vastai-provider-client/spec.md), [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-070](../070-D-worker-runtime/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-180](../180-D-persistent-volume-cache/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-300](../300-A-concurrent-sessions-kv-cache/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md)
+**Depends on:** [CORE-020](../020-D-vastai-provider-client/spec.md), [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-070](../070-D-worker-runtime/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-180](../180-D-persistent-volume-cache/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-300](../300-D-concurrent-sessions-kv-cache/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md)
 
 ## Problem
 
@@ -259,8 +259,8 @@ behavior.
 7. Worker: profile from the instance, load log, VRAM markers, the 60 s
    wait (golden script test).
 8. Status, CLI, metric. The worker adapter scrapes `/metrics` with the
-   worker key (today it sends none and gets 401), so `tokensPerSecond`
-   has samples.
+   worker key (main shipped this in v0.4.6), so the rental's
+   `tokensPerSecond` takes the scrape's generated-tokens average.
 9. Gitops: profiles, the model URL pinned to a commit, remove `gpu` and
    the old model keys, update `gitops-check.sh`.
 10. One prod start (AC8) and Evidence; update the lab VRAM constants.
