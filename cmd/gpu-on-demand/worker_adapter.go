@@ -68,8 +68,8 @@ func (a *workerAdapter) Progress(ctx context.Context, exec func(context.Context,
 
 // Scrape uses the lifetime counters, not llama-server's per-second gauges:
 // the gauges cover only the window since the previous /metrics read.
-func (a *workerAdapter) Scrape(ctx context.Context, rt http.RoundTripper) (controller.Throughput, error) {
-	snap, err := (worker.Client{Transport: rt, Key: "", Alias: a.modelAlias}).Metrics(ctx)
+func (a *workerAdapter) Scrape(ctx context.Context, rt http.RoundTripper, key string) (controller.Throughput, error) {
+	snap, err := (worker.Client{Transport: rt, Key: key, Alias: a.modelAlias}).Metrics(ctx)
 	if err != nil {
 		a.exporter.MarkDown()
 		return controller.Throughput{}, err

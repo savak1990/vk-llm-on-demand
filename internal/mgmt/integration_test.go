@@ -53,7 +53,7 @@ func (readyWorker) BuildCreate(offer provider.Offer, diskGB int, label, workerKe
 func (readyWorker) Probe(context.Context, http.RoundTripper, string, string) (controller.ProbeStatus, error) {
 	return controller.ProbeReady, nil
 }
-func (readyWorker) Scrape(context.Context, http.RoundTripper) (controller.Throughput, error) {
+func (readyWorker) Scrape(context.Context, http.RoundTripper, string) (controller.Throughput, error) {
 	return controller.Throughput{}, nil
 }
 func (readyWorker) Progress(context.Context, func(context.Context, string) ([]byte, error)) (controller.DownloadProgress, error) {
