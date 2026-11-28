@@ -267,7 +267,7 @@ behavior.
 
 ## Tests / acceptance criteria
 
-- AC1. `NeedMiB` returns 48164, 39140 and 39460 for the three lab
+- AC1. `NeedMiB` returns 48164, 39140 and 39460 for three test
   profiles with the 27,820,099,264-byte file.
 - AC2. The search body golden file has `gpu_name in` the allow-list,
   `gpu_ram gte` the need, `order` by `dph_total` asc, and no
