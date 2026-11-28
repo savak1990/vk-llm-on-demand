@@ -98,6 +98,10 @@ open-webui:
     # Applies to every model; a value saved on a model in the admin panel wins.
     - name: DEFAULT_MODEL_METADATA
       value: '{"capabilities":{"vision":false,"file_upload":false},"defaultFeatureIds":["web_search"]}'
+    # The model calls search_web and the builtin tools itself; pinned so an
+    # upgrade that changes the default cannot switch the chat to legacy mode.
+    - name: DEFAULT_MODEL_PARAMS
+      value: '{"function_calling":"native"}'
     - name: RAG_EMBEDDING_ENGINE
       value: openai
     # Unset, Open WebUI's RAG call falls back to the public OpenAI API,
