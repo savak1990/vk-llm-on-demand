@@ -314,4 +314,15 @@ DONE and folder renamed to `350-D-`.
 
 ## Evidence
 
-None yet.
+**2026-11-28, implementation step 1, live Vast search.** `POST
+/api/v0/bundles/` with `verified: true`, `rentable: true`, `type:
+ondemand`, `num_gpus: 1`, `gpu_ram: {gte: 40000}`, ordered by `dph_total`
+ascending, no auth key. All 12 default allow-list names matched an offer:
+`A100 PCIE`, `A100 SXM4`, `H100 PCIE`, `H100 SXM`, `H100 NVL`, `L40S`,
+`L40`, `RTX 6000Ada`, `RTX PRO 5000`, `RTX PRO 6000 WS`, `RTX PRO 6000 S`,
+`RTX PRO 6000 Max-Q` — none missing, none misspelled, so `config/model.go`
+and the chart default are unchanged. Names seen but left out on purpose,
+as the spec already said: `GB10`, `CMP 170HX`, `RTX 4090`, `RTX A6000`,
+`A40`. Other names seen that were never on the list, also left out on
+purpose: `B200`, `B300`, `GB200`, `GB300`, `H200`, `H200 NVL`, `Q RTX
+8000`, `RTX 5880Ada`, `RTX 6000D`.

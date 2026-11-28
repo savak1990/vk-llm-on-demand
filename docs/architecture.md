@@ -268,7 +268,6 @@ and are set by the chart under `config.*`.
 |---|---|---|
 | `installationId` | derived | sha256(namespace/release)[:12] unless set |
 | `provider.name` | `vastai` | `fake` for tests |
-| `provider.filter.gpuName` | `L40S` | |
 | `provider.filter.numGpus` | 1 | |
 | `provider.filter.minCpuCores` | 8 | |
 | `provider.filter.minCpuRamGB` | 32 | |
@@ -286,7 +285,7 @@ and are set by the chart under `config.*`.
 | `lifecycle.shutdown.allowForce` | false | `force` on stop (future) |
 | `lifecycle.startupTimeout` | 15m | create → READY |
 | `lifecycle.safety.maxInstances` | 1 | |
-| `lifecycle.safety.maxHourlyPriceUSD` | 0.80 | |
+| `lifecycle.safety.maxHourlyPriceUSD` | 0.70 | |
 | `lifecycle.safety.maxDownloadPriceUSDPerGB` | 0.10 | ADR 0018 |
 | `lifecycle.safety.maxStoragePriceUSDPerGBMonth` | 1.00 | ADR 0018 |
 | `lifecycle.safety.maxDiskGB` | 200 | ADR 0018 |
@@ -304,8 +303,12 @@ and are set by the chart under `config.*`.
 | `onDemand.tickerInterval` / `onDemand.demandGrace` / `onDemand.tickerPhrases` | 30s / 60s / `[]` | on-demand mode only; the heartbeat must stay below the grace |
 | `model.alias` | `qwen3.6-35b-a3b` | |
 | `model.url` / `model.sha256` | pinned in `gitops/values.yaml` | |
-| `model.contextSize` / `model.parallel` | 32768 / 1 | `contextSize` is per session; the worker reserves `contextSize * parallel` tokens |
-| `model.kCacheType` / `model.vCacheType` | `f16` / `f16` | schema enum `f16` \| `q8_0` \| `q4_0` |
+| `model.maxContext` | required | native context limit of the model file |
+| `model.vram.kvBytesPerTokenF16` / `.perSlotMiB` / `.overheadMiB` | required / 0 / 1536 | the controller derives the VRAM floor from these |
+| `model.profiles` | one profile `{4, 131072, q8_0}` | tried in order; the first with an offer under the hourly cap wins |
+| `selection.gpuAllowList` | see `internal/config/model.go` | searched instead of a single GPU name |
+| `selection.vramMarginMiB` | 2048 | added to every profile's VRAM need |
+| `selection.maxDownload` | 10m | an offer above this is skipped unless it is a cache hit |
 | `model.generationTimeout` | 10m | upstream deadline per request |
 | `worker.image` | `ghcr.io/ggml-org/llama.cpp:server-cuda-bNNNNN@sha256:…` | pinned in `gitops/values.yaml` |
 | `worker.deadManTimeout` | idleShutdown.timeout + 10m | |
