@@ -185,7 +185,10 @@ and searches again, so the loop runs again without that machine.
 - `PairDenylist`: `{profileKey, gpuName, gpuRamMiB, until}`.
 - `VramFloors`: `{profileKey, minGpuRamMiB, until}`; a later entry for the
   same profile replaces an earlier one only when its floor is higher.
-- `ServerFailedInRow`: reset on Start and on Ready.
+- `ServerFailedInRow`: reset on Ready and on an explicit start
+  (`vk-llm start`, `gpu-control`), not on an on-demand start. While it is
+  2, an on-demand start is refused with `worker_failed`, so chat requests
+  cannot buy more failed starts.
 
 ### Server failure
 
@@ -230,7 +233,8 @@ behavior.
   be chosen unless its machine is a cache hit (ADR 0024 §5).
 - R5. `maxHourlyPriceUSD`, the budget, the attempt budget and the startup
   deadline MUST apply unchanged to every profile (CLAUDE.md cost safety).
-- R6. After an out-of-memory load, the profile MUST NOT be chosen on a
+- R6. An on-demand start MUST NOT reset `ServerFailedInRow`.
+  After an out-of-memory load, the profile MUST NOT be chosen on a
   card with that much VRAM or less for 24 h. Two other server failures in
   a row MUST stop the start; a denied pair MUST NOT be chosen for 24 h
   (ADR 0024 §7).
