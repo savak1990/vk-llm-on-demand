@@ -40,7 +40,7 @@ func TestFakeWorkerProbeSequenceSticksOnLastValue(t *testing.T) {
 
 func TestFakeWorkerScrapeNoop(t *testing.T) {
 	w := newFakeWorker()
-	if _, err := w.Scrape(context.Background(), nil); err != nil {
+	if _, err := w.Scrape(context.Background(), nil, "k"); err != nil {
 		t.Fatalf("Scrape: %v", err)
 	}
 }
@@ -58,6 +58,9 @@ type fakeWorker struct {
 	progressErr   error
 	progressBlock chan struct{} // if set, Progress blocks until this closes or ctx ends
 	progressCalls int
+	probeKey      string
+	scrapeKey     string
+	throughput    Throughput
 }
 
 func newFakeWorker() *fakeWorker { return &fakeWorker{} }
@@ -84,10 +87,11 @@ func (w *fakeWorker) BuildCreate(offer provider.Offer, diskGB int, label, worker
 	return provider.CreateRequest{OfferID: offer.ID, DiskGB: diskGB, Label: label, Env: map[string]string{"WORKER_KEY": workerKey}}
 }
 
-func (w *fakeWorker) Probe(_ context.Context, _ http.RoundTripper, _, _ string) (ProbeStatus, error) {
+func (w *fakeWorker) Probe(_ context.Context, _ http.RoundTripper, key, _ string) (ProbeStatus, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.probeCalls++
+	w.probeKey = key
 	if len(w.probeSeq) == 0 {
 		return ProbeUnreachable, nil
 	}
@@ -104,8 +108,11 @@ func (w *fakeWorker) probes() int {
 	return w.probeCalls
 }
 
-func (w *fakeWorker) Scrape(context.Context, http.RoundTripper) (Throughput, error) {
-	return Throughput{}, nil
+func (w *fakeWorker) Scrape(_ context.Context, _ http.RoundTripper, key string) (Throughput, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.scrapeKey = key
+	return w.throughput, nil
 }
 
 func (w *fakeWorker) SetProgressSequence(seq ...DownloadProgress) {

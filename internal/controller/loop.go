@@ -596,7 +596,13 @@ func (c *Controller) dispatchScrape(ctx context.Context) {
 		return
 	}
 	c.spawn(func() {
-		tp, err := c.deps.Worker.Scrape(ctx, conn.RoundTripper())
+		seed, err := c.deps.WorkerSeed()
+		if err != nil {
+			obs.IncInferenceScrapeErrors()
+			return
+		}
+		key := c.deps.Worker.WorkerKey(seed, c.deps.InstallationID, gen)
+		tp, err := c.deps.Worker.Scrape(ctx, conn.RoundTripper(), key)
 		if err != nil {
 			obs.IncInferenceScrapeErrors()
 			if c.deps.Log != nil {

@@ -25,7 +25,7 @@ type Worker interface {
 	WorkerKey(workerSeed []byte, installationID string, gen int64) string
 	BuildCreate(offer provider.Offer, diskGB int, label, workerKey string) provider.CreateRequest
 	Probe(ctx context.Context, rt http.RoundTripper, key, alias string) (ProbeStatus, error)
-	Scrape(ctx context.Context, rt http.RoundTripper) (Throughput, error)
+	Scrape(ctx context.Context, rt http.RoundTripper, key string) (Throughput, error)
 	Progress(ctx context.Context, exec func(context.Context, string) ([]byte, error)) (DownloadProgress, error)
 }
 

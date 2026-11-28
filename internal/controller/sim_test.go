@@ -374,6 +374,35 @@ func TestAC1_HappyColdStart(t *testing.T) {
 	// durations and counts aren't assertable.
 }
 
+func TestMetricsScrapeUsesWorkerKeyAndFeedsStatus(t *testing.T) {
+	h := newHarness(t)
+	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"})
+	h.prov.SetStatusSequence(provider.InstanceID(1), provider.StatusOther)
+	h.worker.SetProbeSequence(ProbeReady)
+	h.worker.throughput = Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}
+
+	t0 := h.clk.Now().Add(time.Second)
+	h.Settle(t0)
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(40 * time.Second))
+	if snap := h.ctl.Status(); snap.Public != "READY" {
+		t.Fatalf("Public = %q, want READY", snap.Public)
+	}
+	h.Settle(t0.Add(40*time.Second + 2*metricsPullInterval))
+
+	h.worker.mu.Lock()
+	probeKey, scrapeKey := h.worker.probeKey, h.worker.scrapeKey
+	h.worker.mu.Unlock()
+	if scrapeKey == "" || scrapeKey != probeKey {
+		t.Fatalf("scrape key = %q, want the probe's key %q", scrapeKey, probeKey)
+	}
+	if tp := h.ctl.Status().Throughput; tp == nil || *tp != h.worker.throughput {
+		t.Fatalf("Status().Throughput = %+v, want %+v", tp, h.worker.throughput)
+	}
+}
+
 func TestAC2_FiftyConcurrentStarts(t *testing.T) {
 	h := newHarness(t)
 	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000})

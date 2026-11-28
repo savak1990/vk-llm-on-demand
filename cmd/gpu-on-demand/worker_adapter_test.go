@@ -102,7 +102,7 @@ func TestWorkerAdapterScrapeUpdatesExporterOnSuccessAndMarksDownOnFailure(t *tes
 	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, exp)
 	// Same no-listener transport: Metrics fails, Scrape must mark the
 	// exporter down and return the error rather than panic or hide it.
-	if _, err := a.Scrape(context.Background(), http.DefaultTransport); err == nil {
+	if _, err := a.Scrape(context.Background(), http.DefaultTransport, "worker-key"); err == nil {
 		t.Fatal("Scrape: want error with no server listening")
 	}
 }
@@ -111,10 +111,24 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+// metricsTransport answers like llama-server started with --api-key worker-key.
 func metricsTransport(body string) http.RoundTripper {
-	return roundTripFunc(func(*http.Request) (*http.Response, error) {
+	return roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Header.Get("Authorization") != "Bearer worker-key" {
+			return &http.Response{StatusCode: 401, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
 	})
+}
+
+func TestWorkerAdapterScrapeSendsWorkerKey(t *testing.T) {
+	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
+	if _, err := a.Scrape(context.Background(), metricsTransport(""), "wrong-key"); err == nil {
+		t.Fatal("Scrape with the wrong key: want the 401 error")
+	}
+	if _, err := a.Scrape(context.Background(), metricsTransport(""), "worker-key"); err != nil {
+		t.Fatalf("Scrape with the worker key: %v", err)
+	}
 }
 
 func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
@@ -124,7 +138,7 @@ func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
 			"# TYPE llamacpp:prompt_seconds_total counter\nllamacpp:prompt_seconds_total 2\n"+
 			"# TYPE llamacpp:tokens_predicted_total counter\nllamacpp:tokens_predicted_total 418\n"+
 			"# TYPE llamacpp:tokens_predicted_seconds_total counter\nllamacpp:tokens_predicted_seconds_total 10\n"+
-			"# TYPE llamacpp:predicted_tokens_seconds gauge\nllamacpp:predicted_tokens_seconds 0\n"))
+			"# TYPE llamacpp:predicted_tokens_seconds gauge\nllamacpp:predicted_tokens_seconds 0\n"), "worker-key")
 	if err != nil {
 		t.Fatalf("Scrape: %v", err)
 	}
@@ -135,7 +149,7 @@ func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
 
 func TestWorkerAdapterScrapeWithNoGenerationGivesZeroThroughput(t *testing.T) {
 	a := newWorkerAdapter(testWorkerCfg(), "qwen3.6-35b-a3b", 32768, worker.NewExporter())
-	got, err := a.Scrape(context.Background(), metricsTransport("llamacpp:tokens_predicted_total 0\n"))
+	got, err := a.Scrape(context.Background(), metricsTransport("llamacpp:tokens_predicted_total 0\n"), "worker-key")
 	if err != nil || got != (controller.Throughput{}) {
 		t.Fatalf("got %+v err %v, want zero Throughput", got, err)
 	}
