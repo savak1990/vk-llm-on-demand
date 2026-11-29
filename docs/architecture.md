@@ -368,6 +368,7 @@ renders it directly, with no GHCR package (ADR 0020).
 | [0020](adr/0020-chat-front-end-as-a-second-app.md) | Chat front end (Open WebUI, SearXNG) is a second, unpublished chart and a second Argo app | Accepted |
 | [0021](adr/0021-installations-are-argo-applications-from-one-chart.md) | Every installation is an Argo CD Application of one chart; dev tracks the newest build | Accepted |
 | [0022](adr/0022-inkling-2-mini-model.md) | Inkling 2 Mini Q8_0 as `inkling-2-mini`; CUDA flash-attention build floor | Accepted |
+| [0024](adr/0024-gpu-requirements-derived-from-model-profiles.md) | GPU requirements derived from the model and ordered runtime profiles; host blacklist and fast failure | Accepted |
 
 ## 13. Unresolved
 
