@@ -79,7 +79,7 @@ stops. Open WebUI never retries; the user sends the message again.
 
 ## Consequences
 
-- The provider client decodes `min_bid`, `is_bid` and `intended_status`,
+- The provider client decodes `min_bid` and `is_bid`,
   and sends `price` and `cancel_unavail` on a bid create.
 - A rental record carries the rental type and the bid; a loss after Ready
   is recorded as `interrupted` or `lost`.

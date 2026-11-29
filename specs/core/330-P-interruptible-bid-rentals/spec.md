@@ -130,10 +130,12 @@ op.
 
 ### Outbid status
 
-- The instance DTO decodes `is_bid` and `intended_status`.
+- The instance DTO decodes `is_bid`.
 - `MapStatus` returns a new `StatusOutbid` when `is_bid` is true and
-  `actual_status` is `stopped`. `Terminal()` is true for it. The raw
-  values while outbid are not documented; the set lives in one place in
+  `actual_status` is `stopped`. `Terminal()` is true for it. Only
+  `stopped` counts: a bid instance that is still `loading` at the boot
+  timeout is a slow host, not an outbid. The raw values while outbid are
+  not documented; the set lives in one place in
   the client, and the first real outbid on dev confirms it (Evidence).
 - In `interruptible` mode the provider poll (`effGet`, every 5 s) also runs
   in Loading, not only in Creating and Booting. An outbid during the
@@ -156,17 +158,22 @@ op.
 
 ### Loss after Ready, both modes
 
-Today `Demand` returns `ErrDraining` in Destroying, and the gateway answers
-"shutting down" (`startFailed` treats `DELETING` as failed). OpenCode
+Today `Demand` returns `ErrDraining` in Destroying (CORE-220 §Demand), and
+the gateway answers "shutting down". After a loss the public state is
+`FAILED` (the `failing` flag), and `startFailed` treats both `FAILED` and
+`DELETING` as failed. OpenCode
 retries a mid-stream `server_error` 5 times over about 60 s, which is
 shorter than detection, destroy and absence confirmation together.
 
 - `Demand` in Destroying is accepted, whatever caused the destroy: it
   raises the existing `EvStart`, which row T4 turns into desired
   `RUNNING`. The gates still apply (budget, hourly cap). Draining is
-  unchanged.
+  unchanged. This supersedes the CORE-220 rule "State `Draining` or
+  `Destroying`: returns `ErrDraining`" for Destroying only.
 - The gateway holds a streaming request in Destroying when desired is
-  `RUNNING`: `startFailed` is false for `DELETING` with desired `RUNNING`.
+  `RUNNING`: `startFailed` is false for `DELETING` and `FAILED` with
+  desired `RUNNING`. The progress stream shows a "replacing the GPU" line,
+  not a failure line.
   A non-streaming request gets today's `503 gpu_cold_start` with
   `Retry-After`.
 - After T29 confirms absence, Idle with desired `RUNNING` searches again
@@ -224,14 +231,14 @@ shorter than detection, destroy and absence confirmation together.
   the destroy MUST retry until the provider confirms absence (ADR 0003,
   ADR 0023 §5).
 - R7. After a loss, a GPU MUST start only for `start` or for a request
-  that arrives before or after the destroy; the loss alone MUST NOT start
+  that arrives during or after the destroy; the loss alone MUST NOT start
   one (ADR 0023 §6, ADR 0019).
 - R8. The idle deadline rules of ADR 0011 MUST stay unchanged.
 - R9. The budget MUST count bid rentals at the price charged (CORE-100).
 
 ## Implementation steps
 
-1. Provider: decode `min_bid`, `is_bid`, `intended_status`; `StatusOutbid`;
+1. Provider: decode `min_bid` and `is_bid`; `StatusOutbid`;
    rental type in the filter; `BidPrice`, `price` and `cancel_unavail` in
    the create body. Golden-file tests for both modes.
 2. Config and chart: the two keys, schema bounds, Go validation, env
@@ -292,7 +299,7 @@ status DONE and the folder renamed to `330-D-`.
 
 ## Open questions
 
-- Q1. Which raw `actual_status` / `intended_status` values does Vast show
+- Q1. Which raw `actual_status` value does Vast show
   while outbid? Assumed `stopped`. Answered by the first real outbid; if it
   differs, only the value set in the client changes.
 - Q2. Does a bid create accept `volume_info`? Answered by AC9 on a cache
@@ -304,6 +311,12 @@ status DONE and the folder renamed to `330-D-`.
   after it. If that confuses the agent, a later spec adds the gateway-side
   prefill resume (llama-server supports it for text, not for a partial
   tool call).
+- Q5. In the first seconds after a loss the GPU is still Ready (two probes
+  5 s apart), so OpenCode's first retries are admitted and sent over a
+  dead tunnel. If that fails fast, a later retry lands in the held window.
+  If it hangs until OpenCode's 300 s header timeout, the retry budget is
+  spent first. The plan checks the dial and write deadlines on that path;
+  AC10 confirms it.
 
 ## Evidence
 
