@@ -367,10 +367,10 @@ jobs:
           sleep 2
           for _ in $(seq 1 30); do
             count=$(curl -sf http://localhost:19090/metrics | grep -c '^# TYPE vkllm_')
-            [ "$count" = "45" ] && break
+            [ "$count" = "46" ] && break
             sleep 1
           done
-          test "$count" = "45"
+          test "$count" = "46"
           kubectl get configmap -l grafana_dashboard=1 | grep -q dashboard-observability
           kubectl get prometheusrule gpu-on-demand
 

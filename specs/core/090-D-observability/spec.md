@@ -193,7 +193,7 @@ requires pre-initializing every declared combination at startup.
 | `vkllm_cache_checksum_mismatch_total` | counter | none | Attached cache volumes whose model file failed the sha256 check and was downloaded again | 180 |
 | `vkllm_cache_delete_failures_total` | counter | none | Failed provider calls to delete a model cache volume | 180 |
 
-48 metric families total; 45 of them register unconditionally, the 3 `vkllm_provider_*` series only when the real Vast.ai provider is wired (see AC6). `vkllm_coldstart_stage_seconds` is pre-initialized to zero for all 8 stages at registration time (R9); only `first_token` is observed with a real duration today, the other 7 stages' instrumentation is out of this spec's scope (see Open questions). The pull interval for the inference metrics is 15 s over
+49 metric families total; 46 of them register unconditionally, the 3 `vkllm_provider_*` series only when the real Vast.ai provider is wired (see AC6). `vkllm_coldstart_stage_seconds` is pre-initialized to zero for all 8 stages at registration time (R9); only `first_token` is observed with a real duration today, the other 7 stages' instrumentation is out of this spec's scope (see Open questions). The pull interval for the inference metrics is 15 s over
 the tunnel while the instance is `Ready` or `Serving` (ADR 0006
 §Consequences: llama-server metrics are pulled and re-exported, never
 scraped directly); the loop itself is CORE-050's.
