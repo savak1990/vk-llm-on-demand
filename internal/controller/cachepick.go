@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"math"
+	"slices"
+	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/offercost"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
@@ -80,12 +82,16 @@ func volumeSizeGB(modelBytes int64) int {
 
 // usableReady maps machine id to a verified volume of the configured model
 // whose provider id is known; only such a volume can be linked.
-func usableReady(doc store.Document, modelURL, sha string) map[int64]store.CacheVolume {
+func usableReady(doc store.Document, modelURL, sha string, now time.Time) map[int64]store.CacheVolume {
 	out := map[int64]store.CacheVolume{}
 	if doc.Cache == nil {
 		return out
 	}
+	blocked := blockedHosts(doc, now)
 	for _, v := range doc.Cache.Volumes {
+		if slices.Contains(blocked, v.HostID) {
+			continue
+		}
 		if v.State == store.CacheReady && v.VolumeID != 0 && v.InUseGen == 0 && v.ModelURL == modelURL && v.SHA256 == sha {
 			if _, dup := out[v.MachineID]; !dup {
 				out[v.MachineID] = v
@@ -200,7 +206,7 @@ func (c *Controller) gatherCache(ctx context.Context, doc store.Document, docErr
 	if docErr != nil {
 		return cacheGather{in: pickInput{ranked: ranked}, reason: reasonStoreLoadFailed}
 	}
-	ready := usableReady(doc, c.deps.ModelURL, c.deps.ModelSHA256)
+	ready := usableReady(doc, c.deps.ModelURL, c.deps.ModelSHA256, c.deps.Clock.Now())
 	in := pickInput{ranked: ranked, ready: ready, hit: map[int64]offercost.Ranked{}, seedable: map[int64]provider.VolumeOffer{}, threshold: cfg.PreferThreshold}
 	horizon := horizon(c.deps.Config)
 	for _, r := range ranked {

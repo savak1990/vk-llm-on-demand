@@ -197,7 +197,7 @@ func TestUsableReadyNeedsResolvedIDAndSameModel(t *testing.T) {
 		{Label: "d", MachineID: 4, VolumeID: 7, State: store.CacheReady, ModelURL: "u", SHA256: "s", InUseGen: 3},
 		{Label: "e", MachineID: 5, VolumeID: 6, State: store.CacheSeeding, ModelURL: "u", SHA256: "s"},
 	}}
-	got := usableReady(d, "u", "s")
+	got := usableReady(d, "u", "s", time.Time{})
 	if len(got) != 1 || got[2].Label != "b" {
 		t.Fatalf("usableReady = %+v, want only machine 2", got)
 	}

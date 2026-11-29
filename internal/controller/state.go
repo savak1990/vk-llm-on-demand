@@ -123,6 +123,7 @@ type Event struct {
 	Status        provider.InstanceStatus
 	SSHHost       string
 	SSHPort       int
+	StatusMsg     string
 	LoadLog       []string
 }
 

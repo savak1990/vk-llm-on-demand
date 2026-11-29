@@ -181,7 +181,9 @@ and searches again, so the loop runs again without that machine.
   `modelBufMiB`, `kvBufMiB`, `computeBufMiB`, `gpuMemBwGBps`, `dlperf`,
   and `tokensPerSecond` (the scrape's average generated tokens per second
   since llama-server started (lifetime counters), for this generation,
-  rounded to 0.1; the running rental shows the live value).
+  rounded to 0.1; the running rental shows the live value), and `hostId`.
+- `Instance.Offer` and `CacheVolume`: `hostId` (Vast `host_id`).
+- `HostFaults`: `{hostId, faults, ready, blockedUntil}`, one per host.
 - `PairDenylist`: `{profileKey, gpuName, gpuRamMiB, until}`.
 - `VramFloors`: `{profileKey, minGpuRamMiB, until}`; a later entry for the
   same profile replaces an earlier one only when its floor is higher.
@@ -206,6 +208,38 @@ Both cases search again after the normal backoff, and every create still
 counts toward the hourly attempt budget, which bounds a run of
 out-of-memory failures. `fail_download` and `fail_checksum` keep their
 behavior.
+
+### Host faults
+
+On 2026-11-29 prod rented two machines of one host whose NVIDIA CDI setup
+was broken; neither container started, and the controller only noticed at
+the 15-minute startup deadline.
+
+- A host fault is a create op that ends before Ready with `failed_status`,
+  `deadline`, `refused`, `server_failed` or `host_error`. `cancelled`,
+  `server_oom` and anything after Ready are not faults.
+- On a fault, a host that has been Ready once is left alone. Otherwise
+  `faults` goes up by 1; at 3 the host is blocked for 30 days. `faults`
+  resets only on Ready, so after a block expires one more fault blocks
+  it again. A Ready on the host sets `ready`, clears `faults` and the block.
+- The search sends `host_id: {notin: [...]}` with every live block, and
+  `Admit` rejects an offer whose `HostID` is blocked. The list comes from
+  the document `dispatchSearch` loads, so a block written by the
+  transition that queued the search already applies.
+- Fail-fast: in Creating or Booting, a provider observation whose
+  `status_msg` contains `Error response from daemon` or `OCI runtime
+  create failed` destroys the instance at once, closes the op with
+  `host_error` (also the `vkllm_provision_attempts_total` outcome),
+  denylists the machine for 1 h and counts a host fault. Desired stays
+  `RUNNING`; the backoff and the hourly attempt budget govern the retry.
+- Storage: a cache volume on a blocked host is never a hit and is never
+  seeded (the volume search asks only for machines of admitted offers).
+  When a host becomes blocked, every volume of ours with that `hostId`
+  goes to `deleting` with reason `host_blocked`, so the sweep deletes it
+  without waiting for the retention.
+- Logs: a WARN `controller: host blocked` (host id, faults, until), a WARN
+  for each fail-fast destroy, and `host_id` in the `offer_choice` chosen
+  group and in each top-offer entry.
 
 ### Status, CLI, logs, metrics
 
@@ -241,6 +275,9 @@ behavior.
 - R7. The worker MUST NOT keep llama-server output after it is listening
   (CLAUDE.md: prompts and completions are never logged).
 - R8. The model stays pinned by URL and sha256 (ADR 0005, ADR 0022).
+- R9. A host with 3 faults and no Ready MUST NOT be rented, and none of
+  its cache volumes used or kept, for 30 days; a daemon error before Ready
+  MUST destroy the instance at once (ADR 0024 §10, CLAUDE.md cost safety).
 
 ## Implementation steps
 
@@ -293,10 +330,19 @@ behavior.
 - AC8. On prod (operator go-ahead, about $0.40): one start records the
   profile, `needMiB`, `vramUsedMiB` and the three buffer sizes in the
   rental, and `vk-llm status` shows the profile.
+- AC9. A daemon-error status in Booting gives Destroying, op `host_error`,
+  the machine denylisted for 1 h and one host fault; a repeated
+  observation of the same generation does not count again. Three faults on
+  one host in different generations block it for 30 days and mark its
+  volumes `deleting` with `host_blocked`; a ready volume on a blocked host
+  is not a hit; a Ready on the host clears the block; `cancelled` and
+  `server_oom` add nothing; after an expired block one fault blocks again.
+  The search body golden file has `host_id notin`, and `Admit` and the
+  fake provider reject an offer on a blocked host.
 
 ## Definition of done
 
-AC1 to AC7 pass in CI; AC8 recorded under Evidence with the measured
+AC1 to AC7 and AC9 pass in CI; AC8 recorded under Evidence with the measured
 constants written to `gitops/values.yaml`; `make specs-check go-build
 go-test go-lint helm-lint helm-template` pass; ADR 0024 Accepted; status
 DONE and folder renamed to `350-D-`.

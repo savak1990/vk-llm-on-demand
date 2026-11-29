@@ -155,6 +155,8 @@ func setGPUState(public string) {
 // reason, replaying decide.go's idle/lifetime guards rather than editing it.
 func shutdownReason(state, next State, ev Event, inFlight int, doc store.Document, cfg config.Controller, now time.Time) (string, bool) {
 	switch {
+	case hostErrorObserved(state, ev) && next == Destroying:
+		return "failure", true
 	case isCreatingThroughDraining(state) && ev.Kind == EvProviderObserved && ev.Status.Terminal() && next == Destroying:
 		return "failure", true
 	case isCreatingBootingOrLoading(state) && ev.Kind == EvServerFailed && next == Destroying:
@@ -204,6 +206,8 @@ func provisionOutcome(state, next State, ev Event) (string, bool) {
 		return "refused", true
 	case state == Creating && next == Idle && ev.Kind == EvCreateFailed:
 		return "provider_error", true
+	case hostErrorObserved(state, ev) && next == Destroying:
+		return "host_error", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && (ev.Kind == EvProviderObserved && ev.Status.Terminal() || ev.Kind == EvServerFailed):
 		return "failed_status", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvDeadlineExpired:

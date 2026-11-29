@@ -1,0 +1,90 @@
+package controller
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
+)
+
+const (
+	hostBlockFaults = 3
+	hostBlockTTL    = 30 * 24 * time.Hour
+)
+
+var hostFaultOutcomes = []string{"failed_status", "deadline", "refused", "server_failed", "host_error"}
+
+func hostDaemonError(msg string) bool {
+	return strings.Contains(msg, "Error response from daemon") || strings.Contains(msg, "OCI runtime create failed")
+}
+
+func hostErrorObserved(state State, ev Event) bool {
+	return (state == Creating || state == Booting) && ev.Kind == EvProviderObserved && hostDaemonError(ev.StatusMsg)
+}
+
+// recordHostOutcome runs where a create op gets its final outcome. Faults
+// reset only on Ready, so once a host reached three, any later fault (after
+// its block expired) blocks it again.
+func recordHostOutcome(d *store.Document, outcome string, now time.Time) {
+	if d.Instance == nil || d.Instance.Offer.HostID == 0 {
+		return
+	}
+	ready := outcome == "ready"
+	if !ready && !slices.Contains(hostFaultOutcomes, outcome) {
+		return
+	}
+	id := d.Instance.Offer.HostID
+	i := slices.IndexFunc(d.HostFaults, func(h store.HostFault) bool { return h.HostID == id })
+	if i < 0 {
+		d.HostFaults = append(d.HostFaults, store.HostFault{HostID: id})
+		i = len(d.HostFaults) - 1
+	}
+	h := &d.HostFaults[i]
+	switch {
+	case ready:
+		*h = store.HostFault{HostID: id, Ready: true}
+	case h.Ready:
+	default:
+		h.Faults++
+		if h.Faults >= hostBlockFaults {
+			h.BlockedUntil = now.Add(hostBlockTTL)
+			releaseHostVolumes(d, id, now)
+		}
+	}
+}
+
+func releaseHostVolumes(d *store.Document, host int64, now time.Time) {
+	if d.Cache == nil {
+		return
+	}
+	for i := range d.Cache.Volumes {
+		if v := &d.Cache.Volumes[i]; v.HostID == host {
+			markDeleting(v, now, "host_blocked")
+		}
+	}
+}
+
+func blockedHosts(doc store.Document, now time.Time) []int64 {
+	var out []int64
+	for _, h := range doc.HostFaults {
+		if now.Before(h.BlockedUntil) {
+			out = append(out, h.HostID)
+		}
+	}
+	return out
+}
+
+func newlyBlocked(before, after store.Document, now time.Time) []store.HostFault {
+	var out []store.HostFault
+	for _, h := range after.HostFaults {
+		if !now.Before(h.BlockedUntil) {
+			continue
+		}
+		i := slices.IndexFunc(before.HostFaults, func(b store.HostFault) bool { return b.HostID == h.HostID })
+		if i < 0 || !before.HostFaults[i].BlockedUntil.Equal(h.BlockedUntil) {
+			out = append(out, h)
+		}
+	}
+	return out
+}

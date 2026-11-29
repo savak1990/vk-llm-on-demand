@@ -152,6 +152,13 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		if (ev.Kind == EvServerFailed || terminalFailure) && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
 			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ll, " | "))
 		}
+		if hostErrorObserved(state, ev) && doc.Instance != nil {
+			c.warn("controller: host error before ready, destroying", "gen", ev.Gen, "machine_id", doc.Instance.Offer.MachineID,
+				"host_id", doc.Instance.Offer.HostID, "status_msg", ev.StatusMsg)
+		}
+		for _, h := range newlyBlocked(doc, committed, now) {
+			c.warn("controller: host blocked", "host_id", h.HostID, "faults", h.Faults, "until", h.BlockedUntil)
+		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {

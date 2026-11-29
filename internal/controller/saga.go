@@ -47,6 +47,8 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 	needs := profileNeeds(cfg, bytes, doc, started)
 	f := e.filter
 	f.MinDiskGB = disk
+	// The fresh load also sees a block that the transition queuing this search just wrote.
+	f.ExcludeHostIDs = blockedHosts(doc, started)
 	seen := map[int64]bool{}
 	searched := map[int]bool{}
 	var offers []provider.Offer
@@ -119,7 +121,7 @@ func (c *Controller) logOfferChoice(ranked []offercost.Ranked, sel profileChoice
 		"offers", len(ranked),
 		"rule", cl.decision.rule,
 		slog.Group("chosen",
-			"id", choice.Offer.ID, "machine_id", choice.Offer.MachineID, "geo", choice.Offer.Geolocation,
+			"id", choice.Offer.ID, "machine_id", choice.Offer.MachineID, "host_id", choice.Offer.HostID, "geo", choice.Offer.Geolocation,
 			"dph", formatUSD(choice.Offer.Hourly.USD()), "download_s", choice.Breakdown.DownloadSeconds,
 			"download_usd", formatUSD(choice.Breakdown.DownloadUSD.USD()), "session_usd", formatUSD(choice.Breakdown.SessionUSD.USD()),
 			"plan", planMode, "profile", sel.tries[len(sel.tries)-1].key),
@@ -145,7 +147,7 @@ func topOffersAttr(ranked []offercost.Ranked, chosenID int64, machines map[int64
 
 func offerAttr(key string, r offercost.Ranked, mc machineCache) slog.Attr {
 	attrs := []any{
-		"id", r.Offer.ID, "machine_id", r.Offer.MachineID, "geo", r.Offer.Geolocation,
+		"id", r.Offer.ID, "machine_id", r.Offer.MachineID, "host_id", r.Offer.HostID, "geo", r.Offer.Geolocation,
 		"dph", formatUSD(r.Offer.Hourly.USD()), "download_s", r.Breakdown.DownloadSeconds,
 		"download_usd", formatUSD(r.Breakdown.DownloadUSD.USD()), "session_usd", formatUSD(r.Breakdown.SessionUSD.USD()),
 		"cache", string(mc.reason),
@@ -228,7 +230,7 @@ func dispatchGet(ctx context.Context, c *Controller, e effGet) {
 	}
 	c.postEvent(Event{
 		Kind: EvProviderObserved, Gen: e.gen,
-		Status:  inst.Status,
+		Status: inst.Status, StatusMsg: inst.StatusMsg,
 		SSHHost: inst.SSHHost, SSHPort: inst.SSHPort,
 	})
 }

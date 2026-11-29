@@ -58,6 +58,14 @@ type Document struct {
 	PairDenylist      []PairDeny  `json:"pairDenylist,omitempty"`
 	VramFloors        []VramFloor `json:"vramFloors,omitempty"`
 	ServerFailedInRow int         `json:"serverFailedInRow,omitempty"`
+	HostFaults        []HostFault `json:"hostFaults,omitempty"`
+}
+
+type HostFault struct {
+	HostID       int64     `json:"hostId"`
+	Faults       int       `json:"faults"`
+	Ready        bool      `json:"ready"`
+	BlockedUntil time.Time `json:"blockedUntil,omitzero"`
 }
 
 type Instance struct {
@@ -88,6 +96,7 @@ type Rental struct {
 	MarkAt             *time.Time       `json:"markAt,omitempty"`
 	Outcome            string           `json:"outcome,omitempty"`
 	MachineID          int64            `json:"machineId"`
+	HostID             int64            `json:"hostId,omitempty"`
 	Geo                string           `json:"geo,omitempty"`
 	GPU                string           `json:"gpu,omitempty"`
 	DPH                float64          `json:"dph"`
@@ -111,6 +120,7 @@ type Rental struct {
 
 type Offer struct {
 	MachineID    int64          `json:"machineId"`
+	HostID       int64          `json:"hostId,omitempty"`
 	GPU          string         `json:"gpu"`
 	DPH          float64        `json:"dph"`
 	InetDown     float64        `json:"inetDown"`
@@ -189,6 +199,7 @@ type CacheVolume struct {
 	VolumeID             int64      `json:"volumeId,omitempty"`
 	VolumeOfferID        int64      `json:"volumeOfferId,omitempty"`
 	MachineID            int64      `json:"machineId"`
+	HostID               int64      `json:"hostId,omitempty"`
 	ModelURL             string     `json:"modelURL"`
 	SHA256               string     `json:"sha256"`
 	SizeGB               int        `json:"sizeGB"`
