@@ -157,7 +157,7 @@ Each `config.<path>` value becomes one `VKLLM_<NAME>` entry in the rendered `Con
 | `config.selection.gpuAllowList` | see `internal/config/model.go` | `VKLLM_SELECTION_GPU_ALLOW_LIST` (comma list) — searched instead of a single GPU name |
 | `config.selection.vramMarginMiB` | `2048` | `VKLLM_SELECTION_VRAM_MARGIN_MIB` |
 | `config.selection.maxDownload` | `10m` | `VKLLM_SELECTION_MAX_DOWNLOAD` — an offer above this is skipped unless its machine is a cache hit |
-| `config.selection.excludeCountries` | `[CN]` | `VKLLM_SELECTION_EXCLUDE_COUNTRIES` (comma list of two-letter codes) — offers in these countries are never searched or admitted; empty falls back to `[CN]` |
+| `config.selection.excludeCountries` | `[CN]` | `VKLLM_SELECTION_EXCLUDE_COUNTRIES` (comma list of two-letter codes) — offers in these countries are never searched or admitted |
 | `config.worker.image` | no default, required | `VKLLM_WORKER_IMAGE` |
 | `config.worker.deadManTimeout` | `""` (empty → derives `lifecycle.idleShutdown.timeout + 10m`) | `VKLLM_WORKER_DEAD_MAN_TIMEOUT` |
 | `config.mgmt.rateLimitPerKeyRPM` | `60` | `VKLLM_MGMT_RATE_LIMIT_RPM` |

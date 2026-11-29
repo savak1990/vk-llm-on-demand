@@ -309,9 +309,7 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 	c.postEvent(Event{Kind: EvHealthOK, Gen: e.gen})
 }
 
-// nextCreateAllowedAt is saga step 7's backoff: n trailing create-* ops
-// since the last one that reached "ready"; the result is the zero time
-// when there is nothing to back off from.
+// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused and cancelled ones, and caps it at 1 min after a machine deny.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
 	var latest string

@@ -51,6 +51,35 @@ func TestBootTimeoutDestroysAndCountsHostFault(t *testing.T) {
 	}
 }
 
+func TestBootTimeoutWhileStoppedIsCancelled(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	doc := hostDoc(5, cdiHost, Creating)
+	doc.Desired, doc.Instance.ProviderID, doc.Ops[0].Outcome = store.DesiredStopped, "", ""
+	doc.Instance.CreatedAt = now.Add(-5 * time.Minute)
+	next, doc, err := applyBoot(t, Creating, doc, now)
+	if err != nil || next != Destroying || doc.Instance.State != Destroying.String() {
+		t.Fatalf("next=%v err=%v inst=%+v", next, err, doc.Instance)
+	}
+	if op := findOp(&doc, createOpKey(5)); op.Outcome != "cancelled" || len(doc.MachineDenylist) != 0 || len(doc.HostFaults) != 0 {
+		t.Fatalf("op %+v deny %+v faults %+v", op, doc.MachineDenylist, doc.HostFaults)
+	}
+}
+
+func TestRecoveryArmsBootTimerWithGrace(t *testing.T) {
+	c, _, clk, _, _ := newTestController(t)
+	c.deps.Config.StartupTimeout, c.deps.Config.BootTimeout = 15*time.Minute, 4*time.Minute
+	doc := hostDoc(4, cdiHost, Booting)
+	doc.Instance.CreatedAt = clk.Now().Add(-10 * time.Minute)
+	c.deps.Store.(interface{ Put(store.Document) }).Put(doc)
+	if err := c.recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// past due: the first poll gets a chance to see a worker that booted during the outage
+	if at, ok := timerAt(c, timerBoot); c.state != Booting || !ok || !at.Equal(clk.Now().Add(2*pollInterval)) {
+		t.Fatalf("state %v, timerBoot %v %v", c.state, at, ok)
+	}
+}
+
 func TestBootTimeoutNoEffectOnceLinked(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	for _, st := range []State{Loading, Ready, Serving, Draining} {

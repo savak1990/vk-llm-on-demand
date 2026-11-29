@@ -122,6 +122,9 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	})
 
 	outcome, outcomeOK := provisionOutcome(state, next, ev)
+	if outcome == "boot_timeout" && doc.Desired == store.DesiredStopped {
+		outcome = "cancelled"
+	}
 	var change rentalChange
 	workerFailed := false
 	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation),
@@ -156,7 +159,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.warn("controller: host error before ready, destroying", "gen", ev.Gen, "machine_id", doc.Instance.Offer.MachineID,
 				"host_id", doc.Instance.Offer.HostID, "status_msg", ev.StatusMsg)
 		}
-		if ev.Kind == EvBootTimeout && doc.Instance != nil {
+		if ev.Kind == EvBootTimeout && doc.Instance != nil && doc.Desired == store.DesiredRunning {
 			c.warn("controller: boot timeout, destroying", "gen", ev.Gen, "machine_id", doc.Instance.Offer.MachineID,
 				"host_id", doc.Instance.Offer.HostID, "boot_timeout", c.deps.Config.BootTimeout)
 		}
@@ -353,10 +356,12 @@ func (c *Controller) syncTimers(prev, next State, doc store.Document) {
 		c.clearTimer(timerStartup)
 	}
 	// A pinned host key means the link was up before a restart, so boot is over.
+	// A deadline that passed during an outage waits two polls (the boot timer
+	// wins a same-instant tie), so a worker that booted meanwhile is seen first.
 	booting := func(s State) bool { return s == Creating || s == Booting }
 	if booting(next) && !booting(prev) {
 		if doc.Instance != nil && doc.Instance.HostKeyFingerprint == "" && c.deps.Config.BootTimeout > 0 {
-			c.armTimer(timerBoot, doc.Instance.CreatedAt.Add(c.deps.Config.BootTimeout))
+			c.armTimer(timerBoot, maxTime(doc.Instance.CreatedAt.Add(c.deps.Config.BootTimeout), now.Add(2*pollInterval)))
 		}
 	} else if !booting(next) {
 		c.clearTimer(timerBoot)
@@ -389,6 +394,13 @@ func (c *Controller) syncTimers(prev, next State, doc store.Document) {
 		c.clearTimer(timerIdle)
 		c.clearTimer(timerMetricsPull)
 	}
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 func (c *Controller) armIdle(doc store.Document) {

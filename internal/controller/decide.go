@@ -368,6 +368,10 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				return errStale
 			}
 			d.Instance.State = Destroying.String()
+			if d.Desired == store.DesiredStopped {
+				finishOp(d, createOpKey(d.Generation), "cancelled", f.Now)
+				return nil
+			}
 			finishOp(d, createOpKey(d.Generation), "boot_timeout", f.Now)
 			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(24 * time.Hour)})
 			return nil

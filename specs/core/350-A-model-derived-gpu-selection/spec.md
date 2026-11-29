@@ -245,7 +245,9 @@ minutes pulling the worker image; past rentals booted in 25 to 135 s.
   24 h and counts a host fault; desired stays `RUNNING`. An instance whose
   host key is already pinned (a restart during Loading resumes at
   Booting) is past boot, so the timer is not armed and the expiry changes
-  nothing.
+  nothing. With desired `STOPPED` the expiry only destroys and closes the
+  op `cancelled`. After a restart, a deadline that already passed waits
+  two polls, so a worker that booted during the outage is seen first.
 - Countries: `config.selection.excludeCountries` (default `[CN]`) sends
   `geolocation: {notin: [...]}` next to the optional `geolocation in`, and
   `Admit` rejects an offer whose `geolocation` is the code or ends with
