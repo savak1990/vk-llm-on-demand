@@ -1,7 +1,7 @@
 ---
 id: "CORE-350"
-status: "IN_PROGRESS"
-updated: "2026-11-28"
+status: "DONE"
+updated: "2026-11-29"
 depends_on: ["CORE-020", "CORE-050", "CORE-070", "CORE-100", "CORE-180", "CORE-210", "CORE-300", "CORE-310"]
 adrs: ["0024", "0005", "0014", "0018", "0022", "0023"]
 ---
@@ -380,10 +380,11 @@ minutes pulling the worker image; past rentals booted in 25 to 135 s.
 
 ## Definition of done
 
-AC1 to AC7, AC9 and AC10 pass in CI; AC8 recorded under Evidence with the measured
-constants written to `gitops/values.yaml`; `make specs-check go-build
-go-test go-lint helm-lint helm-template` pass; ADR 0024 Accepted; status
-DONE and folder renamed to `350-D-`.
+- [x] AC1 to AC7, AC9 and AC10 pass in CI.
+- [x] AC8 recorded under Evidence; the measured VRAM moved `overheadMiB` to 3072 in `gitops/values.yaml`.
+- [x] The buffer-size part of AC8 waived by the operator (see Evidence); v0.5.2 records it on every rental.
+- [x] `make specs-check go-build go-test go-lint helm-lint helm-template` pass.
+- [x] ADR 0024 Accepted; status DONE and folder renamed to `350-D-`.
 
 ## Open questions
 
@@ -426,3 +427,9 @@ margin, so `overheadMiB` moves from 1536 to 3072 in `gitops/values.yaml`
 (estimate 38628 MiB). The buffer sizes were not recorded: the worker wrote
 `server_healthy` before the VRAM and buffer lines and the controller stops
 reading at `server_healthy`; the worker now writes those lines first.
+
+**2026-11-29, close.** The operator confirmed the feature done. v0.5.0 to
+v0.5.2 run in prod (#91, #93, #97). The model, KV and compute buffer sizes
+were not recorded by the AC8 rental because of the stage-log ordering fixed
+in v0.5.2; that part of AC8 is waived by the operator, and every rental from
+v0.5.2 on records it (`vk-llm rentals`).
