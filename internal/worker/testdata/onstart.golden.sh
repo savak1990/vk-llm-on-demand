@@ -80,9 +80,10 @@ while sleep "${POLL_SECONDS:-15}"; do
     fail fail_server 4
   fi
   if [ "$up" = 0 ] && curl -sf -o /dev/null "$U/health"; then
-    up=1 && st server_healthy
+    up=1
     { nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader,nounits -i 0 | awk -F', *' '{print "VKLLM_VRAM",$1,$2}'
       awk '/CUDA0 model buffer size/{m+=$(NF-1)}/CUDA0 KV buffer size/{k+=$(NF-1)}/CUDA0 compute buffer size/{c+=$(NF-1)}END{printf "VKLLM_BUF %.2f %.2f %.2f\n",m+0,k+0,c+0}' "$G"; } >>"$L" 2>/dev/null || true
+    st server_healthy
   fi
   m=$(printf 'header = "Authorization: Bearer %s"\n' "$WORKER_API_KEY" | curl -sf -K - "$U/metrics") || m=
   b=$(awk '$1=="llamacpp:requests_processing"{print $2+0}' <<<"$m")
