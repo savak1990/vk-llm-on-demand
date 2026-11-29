@@ -71,8 +71,9 @@ formula from the GGUF header is wrong for it.
 9. **Hourly cap $0.70.** The default `maxHourlyPriceUSD` becomes $0.70;
    it bounds every profile.
 10. **Host faults.** A host is blocked for 30 days, for rentals and cache
-    volumes, after 3 failed starts with no Ready on it; a Docker daemon
-    error before Ready destroys the instance at once.
+    volumes, after 3 failed starts with no Ready on it (a refused create
+    does not count); a container-runtime error before Ready destroys the
+    instance at once.
 
 ## Alternatives considered
 

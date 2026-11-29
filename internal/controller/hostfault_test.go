@@ -18,6 +18,7 @@ const (
 	daemonErr = "Error response from daemon: failed to create task for container: failed to create shim task: " +
 		"OCI runtime create failed: runc create failed: unable to start container process: error during container init: " +
 		"failed to inject CDI devices: unresolvable CDI devices nvidia.com/gpu=1"
+	pullErr = "Error response from daemon: pull access denied for example/worker, repository does not exist"
 )
 
 func hostDoc(gen, host int64, state State) store.Document {
@@ -75,9 +76,18 @@ func TestHostErrorFailsFast(t *testing.T) {
 			t.Fatalf("%v/%v: repeat err=%v host=%+v", tc.state, tc.status, err, again.HostFaults)
 		}
 	}
-	plain := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusOther, StatusMsg: "Pulling image"}
-	if next, doc, err := applyEvent(t, Booting, plain, hostDoc(5, cdiHost, Booting), now); err != nil || next != Booting || len(doc.HostFaults) != 0 {
-		t.Fatalf("plain status: next=%v err=%v faults=%+v", next, err, doc.HostFaults)
+	for _, msg := range []string{"Pulling image", pullErr} {
+		plain := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusOther, StatusMsg: msg}
+		if next, doc, err := applyEvent(t, Booting, plain, hostDoc(5, cdiHost, Booting), now); err != nil || next != Booting || len(doc.HostFaults) != 0 {
+			t.Fatalf("%q: next=%v err=%v faults=%+v", msg, next, err, doc.HostFaults)
+		}
+	}
+	// after Ready a stale message changes nothing
+	for _, st := range []State{Loading, Ready, Serving} {
+		ev := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusRunning, SSHHost: "h", SSHPort: 22, StatusMsg: daemonErr}
+		if next, mutate, effects := decide(st, ev, Facts{Now: now, Doc: hostDoc(5, cdiHost, st)}); next != st || mutate != nil || effects != nil {
+			t.Fatalf("%v: next=%v mutate=%v effects=%v", st, next, mutate != nil, effects)
+		}
 	}
 }
 
@@ -95,7 +105,7 @@ func TestHostFaultOutcomes(t *testing.T) {
 	}{
 		{"deadline", Booting, Event{Kind: EvDeadlineExpired, Gen: 5}, 1},
 		{"failed_status", Booting, Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusExited}, 1},
-		{"refused", Creating, refusedEvent(5), 1},
+		{"refused", Creating, refusedEvent(5), 0},
 		{"server_failed", Loading, Event{Kind: EvServerFailed, Gen: 5, LoadLog: []string{"unknown model architecture"}}, 1},
 		{"host_error", Booting, Event{Kind: EvProviderObserved, Gen: 5, StatusMsg: daemonErr}, 1},
 		{"server_oom", Loading, Event{Kind: EvServerFailed, Gen: 5, LoadLog: oomLog}, 0},

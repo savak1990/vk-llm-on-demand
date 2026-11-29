@@ -13,10 +13,11 @@ const (
 	hostBlockTTL    = 30 * 24 * time.Hour
 )
 
-var hostFaultOutcomes = []string{"failed_status", "deadline", "refused", "server_failed", "host_error"}
+var hostFaultOutcomes = []string{"failed_status", "deadline", "server_failed", "host_error"}
 
+// Only container-runtime failures blame the host; a pull error is our image reference.
 func hostDaemonError(msg string) bool {
-	return strings.Contains(msg, "Error response from daemon") || strings.Contains(msg, "OCI runtime create failed")
+	return strings.Contains(msg, "OCI runtime create failed") || strings.Contains(msg, "failed to create task for container")
 }
 
 func hostErrorObserved(state State, ev Event) bool {
