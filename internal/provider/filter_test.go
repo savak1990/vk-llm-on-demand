@@ -61,3 +61,12 @@ func TestFilterKeepsInputOrder(t *testing.T) {
 		t.Fatalf("Filter = %+v, want ids [3 2] in input order", got)
 	}
 }
+
+func TestAdmitExcludesCountries(t *testing.T) {
+	f := OfferFilter{MaxHourly: 800000, ExcludeCountries: []string{"CN"}}
+	for geo, want := range map[string]bool{"China, CN": false, "Guangxi Zhuangzu, CN": false, "CN": false, "Japan, JP": true, "": true} {
+		if got := Admit(Offer{Geolocation: geo, Hourly: 500000}, f); got != want {
+			t.Fatalf("Admit(%q) = %v, want %v", geo, got, want)
+		}
+	}
+}

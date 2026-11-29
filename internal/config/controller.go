@@ -23,6 +23,7 @@ type Controller struct {
 	ShutdownDrainTimeout         time.Duration
 	ShutdownAllowForce           bool
 	StartupTimeout               time.Duration
+	BootTimeout                  time.Duration
 	MaxHourlyPriceUSD            float64
 	MaxDownloadPriceUSDPerGB     float64
 	MaxStoragePriceUSDPerGBMonth float64
@@ -116,6 +117,12 @@ func LoadController() (Controller, error) {
 	}
 	if c.StartupTimeout, err = envDuration("VKLLM_LIFECYCLE_STARTUP_TIMEOUT", 15*time.Minute); err != nil {
 		return Controller{}, err
+	}
+	if c.BootTimeout, err = envDuration("VKLLM_LIFECYCLE_BOOT_TIMEOUT", 4*time.Minute); err != nil {
+		return Controller{}, err
+	}
+	if c.BootTimeout < time.Minute || c.BootTimeout >= c.StartupTimeout {
+		return Controller{}, fmt.Errorf("config: VKLLM_LIFECYCLE_BOOT_TIMEOUT (%s) must be >= 1m and below VKLLM_LIFECYCLE_STARTUP_TIMEOUT (%s)", c.BootTimeout, c.StartupTimeout)
 	}
 	if c.Model, err = loadModel(); err != nil {
 		return Controller{}, err

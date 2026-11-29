@@ -66,3 +66,20 @@ func TestFilterBodyHosts(t *testing.T) {
 		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
 }
+
+func TestFilterBodyCountries(t *testing.T) {
+	f := defaultFilter()
+	f.Geolocation = []string{"US", "CA"}
+	f.ExcludeCountries = []string{"CN"}
+	got, err := json.MarshalIndent(buildFilterBody(f), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/filter_countries.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
+}

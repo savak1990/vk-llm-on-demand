@@ -24,7 +24,7 @@ const (
 // Same-instant order: deadlines first, so an Admit at the exact idle
 // deadline loses to the idle timer.
 var timerPriority = []timerKind{
-	timerIdle, timerStartup, timerDemand, timerDrain,
+	timerIdle, timerStartup, timerBoot, timerDemand, timerDrain,
 	timerDestroyRetry, timerReconcile, timerPoll, timerFlush, timerMetricsPull,
 }
 
@@ -156,6 +156,10 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.warn("controller: host error before ready, destroying", "gen", ev.Gen, "machine_id", doc.Instance.Offer.MachineID,
 				"host_id", doc.Instance.Offer.HostID, "status_msg", ev.StatusMsg)
 		}
+		if ev.Kind == EvBootTimeout && doc.Instance != nil {
+			c.warn("controller: boot timeout, destroying", "gen", ev.Gen, "machine_id", doc.Instance.Offer.MachineID,
+				"host_id", doc.Instance.Offer.HostID, "boot_timeout", c.deps.Config.BootTimeout)
+		}
 		for _, h := range newlyBlocked(doc, committed, now) {
 			c.warn("controller: host blocked", "host_id", h.HostID, "faults", h.Faults, "until", h.BlockedUntil)
 		}
@@ -199,7 +203,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	}
 	c.generation = doc.Generation
 	if next == Destroying {
-		c.failing = ev.Kind == EvProviderObserved || ev.Kind == EvWorkerFailed || ev.Kind == EvServerFailed ||
+		c.failing = ev.Kind == EvProviderObserved || ev.Kind == EvWorkerFailed || ev.Kind == EvServerFailed || ev.Kind == EvBootTimeout ||
 			(ev.Kind == EvDeadlineExpired && state != Draining)
 	}
 	if (ev.Kind == EvStart || next == Idle) && isUnavailableReason(ev.Reason) {
@@ -347,6 +351,15 @@ func (c *Controller) syncTimers(prev, next State, doc store.Document) {
 		}
 	} else if !isCreatingBootingOrLoading(next) {
 		c.clearTimer(timerStartup)
+	}
+	// A pinned host key means the link was up before a restart, so boot is over.
+	booting := func(s State) bool { return s == Creating || s == Booting }
+	if booting(next) && !booting(prev) {
+		if doc.Instance != nil && doc.Instance.HostKeyFingerprint == "" && c.deps.Config.BootTimeout > 0 {
+			c.armTimer(timerBoot, doc.Instance.CreatedAt.Add(c.deps.Config.BootTimeout))
+		}
+	} else if !booting(next) {
+		c.clearTimer(timerBoot)
 	}
 
 	if next == Draining && prev != Draining {
@@ -662,7 +675,7 @@ func (c *Controller) handleEvent(ctx context.Context, ev Event) {
 	if c.deps.Log != nil {
 		c.deps.Log.Error("controller: process event failed", "kind", ev.Kind, "err", err)
 	}
-	if ev.Kind == EvDeadlineExpired || ev.Kind == EvIdleTimer || ev.Kind == EvGone {
+	if ev.Kind == EvDeadlineExpired || ev.Kind == EvIdleTimer || ev.Kind == EvGone || ev.Kind == EvBootTimeout {
 		c.requeue(ev)
 	}
 }
@@ -681,6 +694,9 @@ func (c *Controller) fireTimer(ctx context.Context, k timerKind) {
 	case timerStartup, timerDrain:
 		c.clearTimer(k)
 		c.handleEvent(ctx, Event{Kind: EvDeadlineExpired, Gen: c.currentGen()})
+	case timerBoot:
+		c.clearTimer(timerBoot)
+		c.handleEvent(ctx, Event{Kind: EvBootTimeout, Gen: c.currentGen()})
 	case timerDemand:
 		c.clearTimer(timerDemand)
 		c.cancelUnattendedStart(ctx)

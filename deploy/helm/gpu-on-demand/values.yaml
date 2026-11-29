@@ -36,6 +36,8 @@ config:
       drainTimeout: 60s
       allowForce: false
     startupTimeout: 15m
+    # Create to SSH link; a slower boot is destroyed and its host counted as faulty.
+    bootTimeout: 4m
     safety:
       maxHourlyPriceUSD: 0.70
       maxDownloadPriceUSDPerGB: 0.10
@@ -58,6 +60,8 @@ config:
     gpuAllowList: [A100 PCIE, A100 SXM4, H100 PCIE, H100 SXM, H100 NVL, L40S, L40, RTX 6000Ada, RTX PRO 5000, RTX PRO 6000 WS, RTX PRO 6000 S, RTX PRO 6000 Max-Q]
     vramMarginMiB: 2048
     maxDownload: 10m
+    # Two-letter codes; an empty list falls back to the compiled default [CN].
+    excludeCountries: [CN]
   controller:
     reconcileInterval: 60s
   gateway:

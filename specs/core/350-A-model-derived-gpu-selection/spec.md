@@ -209,14 +209,15 @@ counts toward the hourly attempt budget, which bounds a run of
 out-of-memory failures. `fail_download` and `fail_checksum` keep their
 behavior.
 
-### Host faults
+### Host faults and fast failure
 
 On 2026-11-29 prod rented two machines of one host whose NVIDIA CDI setup
 was broken; neither container started, and the controller only noticed at
-the 15-minute startup deadline.
+the 15-minute startup deadline. The same day a host in China spent 11
+minutes pulling the worker image; past rentals booted in 25 to 135 s.
 
 - A host fault is a create op that ends before Ready with `failed_status`,
-  `deadline`, `server_failed` or `host_error`. `cancelled`, `refused`
+  `deadline`, `server_failed`, `host_error` or `boot_timeout`. `cancelled`, `refused`
   (usually another renter took the offer), `server_oom` and anything
   after Ready are not faults.
 - On a fault, a host that has been Ready once is left alone. Otherwise
@@ -236,13 +237,29 @@ the 15-minute startup deadline.
   the hourly attempt budget govern the retry. Any other `Error response
   from daemon` (such as an image pull error) waits for the deadline, and
   after Ready the message changes nothing.
+- Boot timeout: `config.lifecycle.bootTimeout` (default `4m`, at least
+  `1m` and below `startupTimeout`) runs from `Instance.CreatedAt` until
+  the SSH link is up (Booting to Loading). On expiry while Creating or
+  Booting the controller destroys at once, closes the op with
+  `boot_timeout` (also the provision outcome), denylists the machine for
+  24 h and counts a host fault; desired stays `RUNNING`. An instance whose
+  host key is already pinned (a restart during Loading resumes at
+  Booting) is past boot, so the timer is not armed and the expiry changes
+  nothing.
+- Countries: `config.selection.excludeCountries` (default `[CN]`) sends
+  `geolocation: {notin: [...]}` next to the optional `geolocation in`, and
+  `Admit` rejects an offer whose `geolocation` is the code or ends with
+  `, <code>`.
+- Backoff: `cancelled` creates do not count; when the latest failed create
+  ended `deadline`, `host_error` or `boot_timeout`, which denylisted its
+  machine, the wait is 1 min, otherwise it keeps doubling to 30 min.
 - Storage: a cache volume on a blocked host is never a hit and is never
   seeded (the volume search asks only for machines of admitted offers).
   When a host becomes blocked, every volume of ours with that `hostId`
   goes to `deleting` with reason `host_blocked`, so the sweep deletes it
   without waiting for the retention.
 - Logs: a WARN `controller: host blocked` (host id, faults, until), a WARN
-  for each fail-fast destroy, and `host_id` in the `offer_choice` chosen
+  for each fail-fast or boot-timeout destroy, and `host_id` in the `offer_choice` chosen
   group and in each top-offer entry.
 
 ### Status, CLI, logs, metrics
@@ -282,6 +299,10 @@ the 15-minute startup deadline.
 - R9. A host with 3 faults and no Ready MUST NOT be rented, and none of
   its cache volumes used or kept, for 30 days; a container-runtime error
   before Ready MUST destroy the instance at once (ADR 0024 §10, CLAUDE.md cost safety).
+
+- R10. An instance whose SSH link is not up within `bootTimeout` of its
+  creation MUST be destroyed at once, and an offer in an excluded country
+  MUST NOT be rented (CLAUDE.md cost safety).
 
 ## Implementation steps
 
@@ -344,10 +365,20 @@ the 15-minute startup deadline.
   `refused` and `server_oom` add nothing; after an expired block one
   fault blocks again. The search body golden file has `host_id notin`,
   and `Admit` and the fake provider reject an offer on a blocked host.
+- AC10. A boot timeout in Creating or Booting gives Destroying, op
+  `boot_timeout`, the machine denylisted for 24 h and one host fault; a
+  repeat for the same generation counts once; it changes nothing from
+  Loading on, or for a Booting instance whose host key is pinned. The
+  config defaults are `4m` and `[CN]`; `bootTimeout` below `1m` or not
+  below `startupTimeout`, and a country code that is not two uppercase
+  letters, are refused. The search body golden file has `geolocation
+  notin`; `Admit` rejects `China, CN` and keeps `Japan, JP`. Three
+  `cancelled` and one `deadline` wait 1 min; a `failed_status` after a
+  `deadline` waits 2 min; `cancelled` alone waits nothing.
 
 ## Definition of done
 
-AC1 to AC7 and AC9 pass in CI; AC8 recorded under Evidence with the measured
+AC1 to AC7, AC9 and AC10 pass in CI; AC8 recorded under Evidence with the measured
 constants written to `gitops/values.yaml`; `make specs-check go-build
 go-test go-lint helm-lint helm-template` pass; ADR 0024 Accepted; status
 DONE and folder renamed to `350-D-`.

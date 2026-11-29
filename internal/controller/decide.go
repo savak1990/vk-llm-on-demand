@@ -260,8 +260,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, nil
 
-	// A daemon error before Ready is the host failing to start the container,
-	// which no wait fixes: destroy now instead of at the startup deadline.
+	// A container-runtime failure before Ready is the host failing to start the
+	// container, which no wait fixes: destroy now instead of at the startup deadline.
 	case hostErrorObserved(state, ev):
 		return Destroying, func(d *store.Document) error {
 			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) {
@@ -356,6 +356,20 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				MachineID: d.Instance.Offer.MachineID,
 				Until:     f.Now.Add(time.Hour),
 			})
+			return nil
+		}, nil
+
+	// The worker never came up within the boot timeout (a healthy host boots in
+	// minutes): destroy, keep the machine off for a day, and let the backoff retry.
+	case (state == Creating || state == Booting) && ev.Kind == EvBootTimeout:
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) || d.Instance.HostKeyFingerprint != "" ||
+				!isState(d.Instance.State, Creating, Booting) || d.Instance.CreatedAt.Add(f.Cfg.BootTimeout).After(f.Now) {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			finishOp(d, createOpKey(d.Generation), "boot_timeout", f.Now)
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(24 * time.Hour)})
 			return nil
 		}, nil
 
@@ -687,6 +701,7 @@ func searchFilter(f Facts) provider.OfferFilter {
 		MaxStoragePerGBMonth: provider.FromUSD(f.Cfg.MaxStoragePriceUSDPerGBMonth),
 		ExcludeMachineIDs:    excl,
 		ExcludeHostIDs:       blockedHosts(f.Doc, f.Now),
+		ExcludeCountries:     f.Cfg.Selection.ExcludeCountries,
 	}
 }
 

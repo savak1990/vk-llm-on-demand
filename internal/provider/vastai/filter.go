@@ -44,8 +44,15 @@ func buildFilterBody(f provider.OfferFilter) map[string]any {
 	if f.MinCUDA != 0 {
 		b["cuda_max_good"] = map[string]any{"gte": f.MinCUDA}
 	}
+	geo := map[string]any{}
 	if len(f.Geolocation) > 0 {
-		b["geolocation"] = map[string]any{"in": f.Geolocation}
+		geo["in"] = f.Geolocation
+	}
+	if len(f.ExcludeCountries) > 0 {
+		geo["notin"] = f.ExcludeCountries
+	}
+	if len(geo) > 0 {
+		b["geolocation"] = geo
 	}
 	if len(f.ExcludeMachineIDs) > 0 {
 		b["machine_id"] = map[string]any{"notin": f.ExcludeMachineIDs}

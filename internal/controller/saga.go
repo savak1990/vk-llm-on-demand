@@ -314,6 +314,7 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 // when there is nothing to back off from.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
+	var latest string
 	var lastFinish time.Time
 	for i := len(ops) - 1; i >= 0; i-- {
 		op := ops[i]
@@ -323,8 +324,11 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		if op.Outcome == "ready" {
 			break
 		}
-		if op.Outcome == "refused" {
+		if op.Outcome == "refused" || op.Outcome == "cancelled" {
 			continue
+		}
+		if n == 0 {
+			latest = op.Outcome
 		}
 		n++
 		if op.FinishedAt != nil && op.FinishedAt.After(lastFinish) {
@@ -335,6 +339,10 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		return time.Time{}
 	}
 	backoff := time.Minute * time.Duration(int64(1)<<uint(n-1))
+	// These outcomes denylisted their machine, so the next attempt goes elsewhere.
+	if slices.Contains([]string{"deadline", "host_error", "boot_timeout"}, latest) {
+		backoff = time.Minute
+	}
 	if backoff > 30*time.Minute {
 		backoff = 30 * time.Minute
 	}

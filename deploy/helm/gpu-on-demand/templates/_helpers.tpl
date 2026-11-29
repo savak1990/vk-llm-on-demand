@@ -70,7 +70,7 @@ sweep stays inside its own label prefix.
 
 {{/*
 Every config.* key becomes one VKLLM_<NAME> entry; this is the single place
-that mapping is written, so configmap.yaml never hand-lists 64 keys inline.
+that mapping is written, so configmap.yaml never hand-lists 66 keys inline.
 */}}
 {{- define "svc.configEnv" -}}
 VKLLM_INSTALLATION_ID: {{ include "svc.installationId" . | quote }}
@@ -92,6 +92,7 @@ VKLLM_LIFECYCLE_IDLE_SHUTDOWN_TIMEOUT: {{ .Values.config.lifecycle.idleShutdown.
 VKLLM_LIFECYCLE_SHUTDOWN_DRAIN_TIMEOUT: {{ .Values.config.lifecycle.shutdown.drainTimeout | quote }}
 VKLLM_LIFECYCLE_SHUTDOWN_ALLOW_FORCE: {{ .Values.config.lifecycle.shutdown.allowForce | quote }}
 VKLLM_LIFECYCLE_STARTUP_TIMEOUT: {{ .Values.config.lifecycle.startupTimeout | quote }}
+VKLLM_LIFECYCLE_BOOT_TIMEOUT: {{ .Values.config.lifecycle.bootTimeout | quote }}
 VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD: {{ .Values.config.lifecycle.safety.maxHourlyPriceUSD | quote }}
 VKLLM_LIFECYCLE_SAFETY_MAX_DOWNLOAD_PRICE_USD_PER_GB: {{ .Values.config.lifecycle.safety.maxDownloadPriceUSDPerGB | quote }}
 VKLLM_LIFECYCLE_SAFETY_MAX_STORAGE_PRICE_USD_PER_GB_MONTH: {{ .Values.config.lifecycle.safety.maxStoragePriceUSDPerGBMonth | quote }}
@@ -136,6 +137,7 @@ VKLLM_MODEL_PROFILES: {{ .Values.config.model.profiles | toJson | quote }}
 VKLLM_SELECTION_GPU_ALLOW_LIST: {{ join "," .Values.config.selection.gpuAllowList | quote }}
 VKLLM_SELECTION_VRAM_MARGIN_MIB: {{ .Values.config.selection.vramMarginMiB | int64 | quote }}
 VKLLM_SELECTION_MAX_DOWNLOAD: {{ .Values.config.selection.maxDownload | quote }}
+VKLLM_SELECTION_EXCLUDE_COUNTRIES: {{ join "," .Values.config.selection.excludeCountries | quote }}
 VKLLM_MODEL_GENERATION_TIMEOUT: {{ .Values.config.model.generationTimeout | quote }}
 VKLLM_WORKER_IMAGE: {{ required "config.worker.image is required: no production value is pinned anywhere yet" .Values.config.worker.image | quote }}
 VKLLM_WORKER_DEAD_MAN_TIMEOUT: {{ .Values.config.worker.deadManTimeout | quote }}

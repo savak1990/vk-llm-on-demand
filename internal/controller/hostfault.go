@@ -13,7 +13,7 @@ const (
 	hostBlockTTL    = 30 * 24 * time.Hour
 )
 
-var hostFaultOutcomes = []string{"failed_status", "deadline", "server_failed", "host_error"}
+var hostFaultOutcomes = []string{"failed_status", "deadline", "server_failed", "host_error", "boot_timeout"}
 
 // Only container-runtime failures blame the host; a pull error is our image reference.
 func hostDaemonError(msg string) bool {

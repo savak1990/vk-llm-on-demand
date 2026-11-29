@@ -126,6 +126,7 @@ const (
 	timerFlush
 	timerMetricsPull
 	timerDemand
+	timerBoot
 )
 
 // Note: the suspect probe (ReportUpstreamFailure) runs on its own

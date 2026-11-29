@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -28,9 +29,10 @@ type ModelConfig struct {
 }
 
 type SelectionConfig struct {
-	GPUAllowList  []string
-	VRAMMarginMiB int
-	MaxDownload   time.Duration
+	GPUAllowList     []string
+	VRAMMarginMiB    int
+	MaxDownload      time.Duration
+	ExcludeCountries []string
 }
 
 const defaultProfiles = `[{"slots":2,"contextPerSlot":131072,"kvCacheType":"q8_0"}]`
@@ -39,6 +41,8 @@ var defaultGPUAllowList = []string{
 	"A100 PCIE", "A100 SXM4", "H100 PCIE", "H100 SXM", "H100 NVL", "L40S", "L40",
 	"RTX 6000Ada", "RTX PRO 5000", "RTX PRO 6000 WS", "RTX PRO 6000 S", "RTX PRO 6000 Max-Q",
 }
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 
 var profileCaches = map[string]bool{"any": true, "hit": true, "cacheable": true}
 
@@ -119,6 +123,15 @@ func loadSelection(startupTimeout time.Duration) (SelectionConfig, error) {
 	}
 	if s.MaxDownload < time.Minute || s.MaxDownload+5*time.Minute > startupTimeout {
 		return SelectionConfig{}, fmt.Errorf("config: VKLLM_SELECTION_MAX_DOWNLOAD (%s) must be >= 1m and leave 5m inside VKLLM_LIFECYCLE_STARTUP_TIMEOUT (%s)", s.MaxDownload, startupTimeout)
+	}
+	s.ExcludeCountries = envStringList("VKLLM_SELECTION_EXCLUDE_COUNTRIES")
+	if len(s.ExcludeCountries) == 0 {
+		s.ExcludeCountries = []string{"CN"}
+	}
+	for _, cc := range s.ExcludeCountries {
+		if !countryCode.MatchString(cc) {
+			return SelectionConfig{}, fmt.Errorf("config: VKLLM_SELECTION_EXCLUDE_COUNTRIES: %q is not a two-letter uppercase country code", cc)
+		}
 	}
 	return s, nil
 }

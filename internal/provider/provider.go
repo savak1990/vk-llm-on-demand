@@ -74,6 +74,7 @@ type OfferFilter struct {
 	MaxStoragePerGBMonth Money
 	ExcludeMachineIDs    []int64
 	ExcludeHostIDs       []int64
+	ExcludeCountries     []string
 }
 
 type Offer struct {

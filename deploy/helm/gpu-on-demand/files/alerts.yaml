@@ -9,7 +9,7 @@ groups:
         expr: |
           increase(vkllm_provision_attempts_total{outcome=~"attempts_exhausted|offers_refused"}[1h]) >= 1
           or
-          sum(increase(vkllm_provision_attempts_total{outcome=~"provider_error|deadline_exceeded|failed_status|host_error"}[1h])) >= 3
+          sum(increase(vkllm_provision_attempts_total{outcome=~"provider_error|deadline_exceeded|failed_status|host_error|boot_timeout"}[1h])) >= 3
         labels: {severity: critical}
         annotations: {summary: "GPU provisioning is failing or exhausted its hourly attempt budget"}
       - alert: VkllmDestroyStuck

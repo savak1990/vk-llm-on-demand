@@ -74,6 +74,9 @@ formula from the GGUF header is wrong for it.
     volumes, after 3 failed starts with no Ready on it (a refused create
     does not count); a container-runtime error before Ready destroys the
     instance at once.
+11. **Boot timeout and countries.** An instance whose SSH link is not up
+    4 min after creation is destroyed, its machine denied for 24 h and its
+    host given a fault; offers in China (`CN`) are excluded by default.
 
 ## Alternatives considered
 
