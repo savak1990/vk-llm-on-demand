@@ -1,7 +1,7 @@
 {
   "offers": [
     {
-      "id": 1, "machine_id": 100, "gpu_name": "RTX_4090", "geolocation": "US", "num_gpus": 1,
+      "id": 1, "machine_id": 100, "host_id": 388199, "gpu_name": "RTX_4090", "geolocation": "US", "num_gpus": 1,
       "dph_total": 0.75, "dph_base": 0.74, "inet_down_cost": 0.0390625, "inet_up_cost": 0.0390625,
       "storage_cost": 0.2, "disk_space": 120.5,
       "reliability2": 0.99, "inet_down": 900.0, "disk_bw": 1500.0, "cuda_max_good": 12.8,

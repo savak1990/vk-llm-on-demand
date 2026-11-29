@@ -50,5 +50,8 @@ func buildFilterBody(f provider.OfferFilter) map[string]any {
 	if len(f.ExcludeMachineIDs) > 0 {
 		b["machine_id"] = map[string]any{"notin": f.ExcludeMachineIDs}
 	}
+	if len(f.ExcludeHostIDs) > 0 {
+		b["host_id"] = map[string]any{"notin": f.ExcludeHostIDs}
+	}
 	return b
 }

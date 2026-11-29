@@ -17,7 +17,7 @@ func Admit(o Offer, f OfferFilter) bool {
 	if o.GPURAMMiB < f.MinGPURAMMiB {
 		return false
 	}
-	return !slices.Contains(f.ExcludeMachineIDs, o.MachineID)
+	return !slices.Contains(f.ExcludeMachineIDs, o.MachineID) && !slices.Contains(f.ExcludeHostIDs, o.HostID)
 }
 
 // Filter reuses offers' backing array; callers pass a slice they own.

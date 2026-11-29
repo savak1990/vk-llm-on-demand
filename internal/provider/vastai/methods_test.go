@@ -88,7 +88,7 @@ func TestSearchFixture(t *testing.T) { // AC1-style: price cap and denylist appl
 		t.Fatalf("len(offers) = %d, want 1 (price cap and denylist applied): %+v", len(offers), offers)
 	}
 	o := offers[0]
-	if o.ID != 1 || o.MachineID != 100 {
+	if o.ID != 1 || o.MachineID != 100 || o.HostID != 388199 {
 		t.Fatalf("unexpected offer: %+v", o)
 	}
 	if o.Hourly != 750000 || o.DphBase != 740000 || o.DownloadPerGB != 39063 || o.UploadPerGB != 39063 ||

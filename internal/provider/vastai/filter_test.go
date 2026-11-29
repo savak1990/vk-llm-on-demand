@@ -49,3 +49,20 @@ func TestFilterBodyProfile(t *testing.T) { // AC2
 		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
 }
+
+func TestFilterBodyHosts(t *testing.T) {
+	f := defaultFilter()
+	f.ExcludeMachineIDs = []int64{146261}
+	f.ExcludeHostIDs = []int64{388199}
+	got, err := json.MarshalIndent(buildFilterBody(f), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/filter_hosts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
+}

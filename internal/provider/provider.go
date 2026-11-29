@@ -73,10 +73,11 @@ type OfferFilter struct {
 	MaxDownloadPerGB     Money
 	MaxStoragePerGBMonth Money
 	ExcludeMachineIDs    []int64
+	ExcludeHostIDs       []int64
 }
 
 type Offer struct {
-	ID, MachineID                                          int64
+	ID, MachineID, HostID                                  int64
 	GPUName, Geolocation                                   string
 	NumGPUs                                                int
 	Hourly                                                 Money // dph_total: GPU plus storage for the search's allocated_storage
