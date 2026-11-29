@@ -15,7 +15,7 @@ smokeTest:
 # under its own version, so the two always match.
 charts:
   registry: ghcr.io/savak1990/vk-llm-on-demand/charts
-chartVersion: "0.4.7"
+chartVersion: "0.5.0"
 
 # Secrets the platform renders into namespace llm (vk-lab-platform
 # gitops/templates/platform/shared/llm/secrets.yaml). The chart mounts them
@@ -29,14 +29,8 @@ secrets:
 # default on purpose. Text only: the vision projector is not downloaded.
 model:
   alias: inkling-2-mini
-  url: https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Q8_0.gguf
+  url: https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/0bdc580634ceac4c4d921f452777bf44228de9af/Inkling-2-Mini-Q8_0.gguf
   sha256: d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da
-  # contextSize, parallel and the two cache types go away with the chart version that reads profiles instead.
-  contextSize: 131072
-  parallel: 2
-  kCacheType: q8_0
-  vCacheType: q8_0
-
   maxContext: 1048576
   vram:
     kvBytesPerTokenF16: 32768
@@ -45,8 +39,6 @@ model:
   profiles:
     - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
     - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
-# Vast.ai gpu_name, exact string. 48 GB, same generation as L40S, cheaper median price.
-gpu: RTX 6000Ada
 
 # A chat message to a stopped GPU starts it, so any valid inference key can
 # spend up to the monthly budget. explicit restores manual start only.

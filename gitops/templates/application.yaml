@@ -28,17 +28,10 @@ spec:
           apiKeys: {{ .Values.secrets.apiKeys | quote }}
           ssh: {{ .Values.secrets.ssh | quote }}
         config:
-          provider:
-            filter:
-              gpuName: {{ .Values.gpu | quote }}
           model:
             alias: {{ printf "%s%s" .Values.modelAliasPrefix .Values.model.alias | quote }}
             url: {{ .Values.model.url | quote }}
             sha256: {{ .Values.model.sha256 | quote }}
-            contextSize: {{ .Values.model.contextSize | int }}
-            parallel: {{ .Values.model.parallel | int }}
-            kCacheType: {{ .Values.model.kCacheType | quote }}
-            vCacheType: {{ .Values.model.vCacheType | quote }}
             maxContext: {{ .Values.model.maxContext | int }}
             vram: {{ .Values.model.vram | toJson }}
             profiles: {{ .Values.model.profiles | toJson }}
