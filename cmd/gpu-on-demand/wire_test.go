@@ -71,10 +71,10 @@ func TestWireServesInferenceAndManagementThroughOneMux(t *testing.T) {
 		Dialer: tunnel.NewDirect("unused:0"), ModelSize: modelsize.Fixed(1_000_000_000), Keys: keys,
 		Seed: seed, WorkerSeedFunc: func() ([]byte, error) { return seed.Bytes(), nil },
 		InstallationID: "test-iid", ModelAlias: "qwen3.6-35b-a3b",
-		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200},
+		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200, Model: testModelCfg()},
 		Budget:     config.Budget{MonthlyUSD: 30, WarnFraction: 0.8, MaxHourlyPriceUSD: 0.80},
 		Gateway:    config.Gateway{ModelAlias: "qwen3.6-35b-a3b", MaxBodyBytes: 1 << 20, MaxTokensCap: 8192, RateLimitPerKeyRPM: 60, GenerationTimeout: 10 * time.Minute},
-		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", ModelContextSize: 32768, RateLimitPerKeyRPM: 60},
+		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", RateLimitPerKeyRPM: 60},
 		Worker:     testWorkerCfg(),
 		Reg:        obs.NewRegistry(), Log: noopTestLogger(),
 	}
@@ -171,10 +171,10 @@ func TestWireCostShowsBudgetMonthlyUSD(t *testing.T) {
 		Dialer: tunnel.NewDirect("unused:0"), ModelSize: modelsize.Fixed(1_000_000_000), Keys: keys,
 		Seed: seed, WorkerSeedFunc: func() ([]byte, error) { return seed.Bytes(), nil },
 		InstallationID: "test-iid", ModelAlias: "qwen3.6-35b-a3b",
-		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200},
+		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200, Model: testModelCfg()},
 		Budget:     config.Budget{MonthlyUSD: 42, WarnFraction: 0.8, MaxHourlyPriceUSD: 0.80},
 		Gateway:    config.Gateway{ModelAlias: "qwen3.6-35b-a3b", MaxBodyBytes: 1 << 20, MaxTokensCap: 8192, RateLimitPerKeyRPM: 60, GenerationTimeout: 10 * time.Minute},
-		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", ModelContextSize: 32768, RateLimitPerKeyRPM: 60},
+		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", RateLimitPerKeyRPM: 60},
 		Worker:     testWorkerCfg(),
 		Reg:        obs.NewRegistry(), Log: noopTestLogger(),
 	}
@@ -234,10 +234,10 @@ func TestWireMetricsCatalogComplete(t *testing.T) {
 		Dialer: tunnel.NewDirect("unused:0"), ModelSize: modelsize.Fixed(1_000_000_000), Keys: keys,
 		Seed: seed, WorkerSeedFunc: func() ([]byte, error) { return seed.Bytes(), nil },
 		InstallationID: "test-iid", ModelAlias: "qwen3.6-35b-a3b",
-		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200},
+		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200, Model: testModelCfg()},
 		Budget:     config.Budget{MonthlyUSD: 30, WarnFraction: 0.8, MaxHourlyPriceUSD: 0.80},
 		Gateway:    config.Gateway{ModelAlias: "qwen3.6-35b-a3b", MaxBodyBytes: 1 << 20, MaxTokensCap: 8192, RateLimitPerKeyRPM: 60, GenerationTimeout: 10 * time.Minute},
-		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", ModelContextSize: 32768, RateLimitPerKeyRPM: 60},
+		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", RateLimitPerKeyRPM: 60},
 		Worker:     testWorkerCfg(),
 		Reg:        reg, Log: noopTestLogger(),
 	}
@@ -290,5 +290,14 @@ func TestWireMetricsCatalogComplete(t *testing.T) {
 
 	if err := obs.AuditCardinality(reg, obs.DeniedMetricLabels); err != nil {
 		t.Fatalf("AuditCardinality: %v", err)
+	}
+}
+
+func TestWireRejectsInvalidProfile(t *testing.T) {
+	m := testModelCfg()
+	m.Profiles = append(m.Profiles, config.Profile{Slots: 0, ContextPerSlot: 4096, KVCacheType: "f16"})
+	_, _, _, err := wire(wireDeps{ModelAlias: "qwen3.6-35b-a3b", Controller: config.Controller{Model: m}, Worker: testWorkerCfg()})
+	if err == nil || !strings.Contains(err.Error(), "profile 0x4096-f16") {
+		t.Fatalf("err = %v, want the invalid profile named", err)
 	}
 }

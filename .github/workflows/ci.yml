@@ -316,6 +316,7 @@ jobs:
             --set config.tunnel.dialer=direct --set config.tunnel.directAddr=fake-worker.default.svc.cluster.local:8080 \
             --set config.model.url=https://example.com/m.gguf \
             --set config.model.sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 \
+            --set config.model.maxContext=1048576 --set config.model.vram.kvBytesPerTokenF16=32768 \
             --set config.worker.image=example/worker@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 \
             --set existingSecrets.provider=provider-secret \
             --set existingSecrets.apiKeys=api-keys-secret \
@@ -366,10 +367,10 @@ jobs:
           sleep 2
           for _ in $(seq 1 30); do
             count=$(curl -sf http://localhost:19090/metrics | grep -c '^# TYPE vkllm_')
-            [ "$count" = "45" ] && break
+            [ "$count" = "46" ] && break
             sleep 1
           done
-          test "$count" = "45"
+          test "$count" = "46"
           kubectl get configmap -l grafana_dashboard=1 | grep -q dashboard-observability
           kubectl get prometheusrule gpu-on-demand
 
@@ -397,6 +398,7 @@ jobs:
             --set config.lifecycle.idleShutdown.timeout=10m \
             --set config.model.url=https://example.com/m.gguf \
             --set config.model.sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 \
+            --set config.model.maxContext=1048576 --set config.model.vram.kvBytesPerTokenF16=32768 \
             --set config.worker.image=example/worker@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 \
             --set existingSecrets.provider=provider-secret \
             --set existingSecrets.apiKeys=api-keys-secret \

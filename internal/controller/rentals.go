@@ -17,9 +17,11 @@ type rentalInput struct {
 }
 
 type workerStages struct {
-	gen    int64
-	stages map[string]int64
-	mbps   float64
+	gen                                  int64
+	stages                               map[string]int64
+	mbps                                 float64
+	vramUsedMiB, vramTotalMiB            int
+	modelBufMiB, kvBufMiB, computeBufMiB int
 }
 
 // rentalChange names the controller stage a committed transition set, so
@@ -97,7 +99,11 @@ func openRental(d *store.Document, in rentalInput) rentalChange {
 	r := store.Rental{
 		Gen: d.Generation, Origin: origin, StartedAt: start,
 		MachineID: o.MachineID, Geo: o.Geo, GPU: o.GPU, DPH: o.DPH, InetDownMbps: o.InetDown,
-		Cache: d.Instance.Cache,
+		Cache: d.Instance.Cache, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
+	}
+	if d.Instance.Profile != nil {
+		p := *d.Instance.Profile
+		r.Profile = &p
 	}
 	if o.Estimate != nil {
 		r.EstDownloadSeconds, r.ModelBytes = o.Estimate.DownloadSeconds, o.Estimate.ModelBytes
@@ -131,6 +137,8 @@ func endRental(d *store.Document, r *store.Rental, in rentalInput) {
 			r.Stages[k] = v
 		}
 		r.DownloadMBps = w.mbps
+		r.VRAMUsedMiB, r.VRAMTotalMiB = w.vramUsedMiB, w.vramTotalMiB
+		r.ModelBufMiB, r.KVBufMiB, r.ComputeBufMiB = w.modelBufMiB, w.kvBufMiB, w.computeBufMiB
 	}
 	if in.tokensPerSecond > 0 {
 		r.TokensPerSecond = math.Round(in.tokensPerSecond*10) / 10
@@ -257,7 +265,11 @@ attempts:
 		lastTimes = p.Times
 		read = true
 		c.workerStagesMu.Lock()
-		c.workerStages = &workerStages{gen: gen, stages: stages, mbps: mbps}
+		c.workerStages = &workerStages{
+			gen: gen, stages: stages, mbps: mbps,
+			vramUsedMiB: p.VRAMUsedMiB, vramTotalMiB: p.VRAMTotalMiB,
+			modelBufMiB: p.ModelBufMiB, kvBufMiB: p.KVBufMiB, computeBufMiB: p.ComputeBufMiB,
+		}
 		c.workerStagesMu.Unlock()
 		if _, ok := p.Times["server_healthy"]; ok || attempt == workerStageReadAttempts-1 {
 			break

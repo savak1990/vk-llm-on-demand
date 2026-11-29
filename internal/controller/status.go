@@ -23,6 +23,7 @@ func (c *Controller) Status() Snapshot {
 		Unavailable:    unavailable,
 	}
 	snap.BudgetCeilingUSD = c.deps.Budget.CeilingUSD()
+	snap.Profiles = c.deps.Config.Model.Profiles
 	c.progressMu.Lock()
 	if state == Loading && c.progressGen == gen {
 		snap.DownloadedBytes = c.progress.Bytes
@@ -74,6 +75,10 @@ func (c *Controller) Status() Snapshot {
 	snap.GPUName = doc.Instance.Offer.GPU
 	snap.Geolocation = doc.Instance.Offer.Geo
 	snap.MachineID = doc.Instance.Offer.MachineID
+	if doc.Instance.Profile != nil {
+		p := *doc.Instance.Profile
+		snap.Profile = &p
+	}
 	if doc.Instance.Offer.Estimate != nil {
 		snap.ModelBytes = doc.Instance.Offer.Estimate.ModelBytes
 	}

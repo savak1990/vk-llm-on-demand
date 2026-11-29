@@ -29,6 +29,29 @@ func TestAdmitTable(t *testing.T) {
 	}
 }
 
+func TestAdmitGPU(t *testing.T) {
+	f := OfferFilter{MaxHourly: 700000, MaxDownloadPerGB: 100000, MaxStoragePerGBMonth: 1000000,
+		GPUNames: []string{"RTX 6000Ada"}, MinGPURAMMiB: 48164}
+	ok := Offer{GPUName: "RTX 6000Ada", GPURAMMiB: 49140, Hourly: 640000}
+	if !Admit(ok, f) {
+		t.Fatal("admitted offer rejected")
+	}
+	small := ok
+	small.GPURAMMiB = 48000
+	if Admit(small, f) {
+		t.Fatal("offer below MinGPURAMMiB admitted")
+	}
+	other := ok
+	other.GPUName = "CMP 170HX"
+	if Admit(other, f) {
+		t.Fatal("offer outside the allow-list admitted")
+	}
+	f.GPUNames = nil
+	if !Admit(other, f) {
+		t.Fatal("an empty allow-list must not filter names")
+	}
+}
+
 func TestFilterKeepsInputOrder(t *testing.T) {
 	f := OfferFilter{MaxHourly: 800000}
 	offers := []Offer{{ID: 3, Hourly: 700000}, {ID: 1, Hourly: 900000}, {ID: 2, Hourly: 500000}}

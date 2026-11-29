@@ -31,12 +31,20 @@ model:
   alias: inkling-2-mini
   url: https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/Inkling-2-Mini-Q8_0.gguf
   sha256: d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da
-  # Estimate: 27.8 GB weights + about 9 GB q8_0 KV for 4 x 131072 tokens.
-  # Confirm in the Vast console after the first start.
+  # contextSize, parallel and the two cache types go away with the chart version that reads profiles instead.
   contextSize: 131072
-  parallel: 4
+  parallel: 2
   kCacheType: q8_0
   vCacheType: q8_0
+
+  maxContext: 1048576
+  vram:
+    kvBytesPerTokenF16: 32768
+    perSlotMiB: 160
+    overheadMiB: 1536
+  profiles:
+    - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
+    - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
 # Vast.ai gpu_name, exact string. 48 GB, same generation as L40S, cheaper median price.
 gpu: RTX 6000Ada
 

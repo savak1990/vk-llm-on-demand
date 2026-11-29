@@ -96,6 +96,7 @@ const (
 	EvDeadlineExpired
 	EvBudgetExhausted
 	EvGone
+	EvServerFailed
 )
 
 // Event is the loop's single input type; decide handles every (State,
@@ -111,7 +112,8 @@ type Event struct {
 	Filter        provider.OfferFilter
 	SearchStarted time.Time
 	CachePlan     cachePlan
-	Reason        string // "" (gate ok) | "backoff" (pacing, not a denial) | "no_offer" | "budget_exhausted" | "balance_low" | "attempts_exhausted" | "offers_refused"
+	Profile       store.Profile
+	Reason        string // "" (gate ok) | "backoff" (pacing, not a denial) | "no_offer" | "budget_exhausted" | "balance_low" | "attempts_exhausted" | "offers_refused" | "worker_failed"
 	ProviderID    provider.InstanceID
 	Err           error
 	Class         provider.Class
@@ -121,15 +123,18 @@ type Event struct {
 	Status        provider.InstanceStatus
 	SSHHost       string
 	SSHPort       int
+	LoadLog       []string
 }
 
 // Facts is everything decide reads, snapshotted before its own CAS; the
 // mutate closure it returns re-validates against whatever document
 // Transition actually hands it.
 type Facts struct {
-	Now      time.Time
-	Doc      store.Document
-	InFlight int
+	Now           time.Time
+	Doc           store.Document
+	InFlight      int
+	WorkerStages  []string
+	WorkerLoadLog []string
 
 	Cfg    config.Controller
 	Budget Budget
@@ -149,6 +154,7 @@ type effCreate struct {
 	filter    provider.OfferFilter
 	gen       int64
 	label     string
+	profile   store.Profile
 }
 type effGet struct {
 	id  provider.InstanceID

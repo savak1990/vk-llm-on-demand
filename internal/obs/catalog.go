@@ -60,6 +60,7 @@ func Catalog() []Spec {
 		{"vkllm_cache_volumes_deleted_total", "counter"},
 		{"vkllm_cache_checksum_mismatch_total", "counter"},
 		{"vkllm_cache_delete_failures_total", "counter"},
+		{"vkllm_vram_estimate_error_mib", "gauge"},
 	}
 	sort.Slice(c, func(i, j int) bool { return c[i].Name < c[j].Name })
 	return c

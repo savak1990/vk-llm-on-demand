@@ -41,6 +41,8 @@ func unavailableMessage(reason string) string {
 		return "The GPU provider account balance is too low."
 	case "attempts_exhausted":
 		return "Too many GPU start attempts this hour; try again later."
+	case "worker_failed":
+		return "The model server failed to start twice in a row; an operator must start the GPU explicitly."
 	case "offers_refused":
 		return "The GPU provider refused the cheapest offers; try again in a few minutes."
 	case "no_offer":

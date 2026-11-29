@@ -6,7 +6,7 @@ import (
 
 func clearMgmtEnv(t *testing.T) {
 	for _, k := range []string{
-		"VKLLM_PROVIDER_NAME", "VKLLM_MODEL_ALIAS", "VKLLM_MODEL_CONTEXT_SIZE",
+		"VKLLM_PROVIDER_NAME", "VKLLM_MODEL_ALIAS",
 		"VKLLM_LIFECYCLE_SHUTDOWN_ALLOW_FORCE",
 		"VKLLM_MGMT_RATE_LIMIT_RPM",
 	} {
@@ -25,9 +25,6 @@ func TestLoadMgmtDefaults(t *testing.T) {
 	}
 	if m.ModelAlias != "qwen3.6-35b-a3b" {
 		t.Errorf("ModelAlias = %q", m.ModelAlias)
-	}
-	if m.ModelContextSize != 32768 {
-		t.Errorf("ModelContextSize = %d, want 32768", m.ModelContextSize)
 	}
 	if m.ShutdownAllowForce {
 		t.Error("ShutdownAllowForce = true, want false default")

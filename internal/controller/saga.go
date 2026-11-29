@@ -21,8 +21,8 @@ var (
 	errDiskBelowModel     = errors.New("controller: disk below the model's need")
 )
 
-// dispatchSearch is saga step 1: size the model, size the disk, search,
-// then rank by estimated session cost.
+// dispatchSearch is saga step 1: size the model and the disk, search once per
+// distinct VRAM need, rank by session cost, then take the first fitting profile.
 func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 	started := c.deps.Clock.Now()
 	cfg := c.deps.Config
@@ -38,12 +38,35 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 		c.postEvent(Event{Kind: EvNoOffer, Reason: "no_offer"})
 		return
 	}
+	doc, _, docErr := c.deps.Store.Load(ctx)
+	if docErr != nil {
+		c.warn("controller: offer search skipped", "reason", "store_load_failed", "err", docErr)
+		c.postEvent(Event{Kind: EvNoOffer, Err: docErr, Reason: "provider_error"})
+		return
+	}
+	needs := profileNeeds(cfg, bytes, doc, started)
 	f := e.filter
 	f.MinDiskGB = disk
-	offers, err := c.deps.Provider.SearchOffers(ctx, f)
-	if err != nil {
-		c.postEvent(Event{Kind: EvNoOffer, Err: err, Reason: "provider_error"})
-		return
+	seen := map[int64]bool{}
+	searched := map[int]bool{}
+	var offers []provider.Offer
+	for _, n := range needs {
+		if searched[n.need] {
+			continue
+		}
+		searched[n.need] = true
+		f.MinGPURAMMiB = n.need
+		got, err := c.deps.Provider.SearchOffers(ctx, f)
+		if err != nil {
+			c.postEvent(Event{Kind: EvNoOffer, Err: err, Reason: "provider_error"})
+			return
+		}
+		for _, o := range got {
+			if !seen[o.ID] {
+				seen[o.ID] = true
+				offers = append(offers, o)
+			}
+		}
 	}
 	ranked := offercost.Rank(offers, offercost.Inputs{ModelBytes: bytes, Horizon: horizon(cfg), DiskGB: disk})
 	if cfg.MaxInstanceSpendUSD > 0 {
@@ -55,20 +78,39 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 		c.postEvent(Event{Kind: EvNoOffer, Reason: "no_offer"})
 		return
 	}
-	choice, plan, choiceLog := c.cacheChoice(ctx, ranked, bytes, disk)
-	c.logOfferChoice(ranked, choice, plan, choiceLog)
-	c.postEvent(Event{Kind: EvOfferChosen, Offer: choice.Offer, Breakdown: choice.Breakdown, Filter: f, SearchStarted: started, CachePlan: plan})
+	g := c.gatherCache(ctx, doc, docErr, ranked, bytes, disk)
+	sel, ok := c.selectProfile(needs, ranked, g, doc, started)
+	c.logOfferChoice(ranked, sel)
+	if !ok {
+		c.postEvent(Event{Kind: EvNoOffer, Reason: "no_offer"})
+		return
+	}
+	n := needs[sel.index]
+	f.MinGPURAMMiB = n.need
+	prof := store.Profile{Slots: n.profile.Slots, ContextPerSlot: n.profile.ContextPerSlot, KVCacheType: n.profile.KVCacheType,
+		Cache: n.profile.Cache, NeedMiB: n.need, EstimateMiB: n.estimate, GPURAMMiB: sel.choice.Offer.GPURAMMiB}
+	c.postEvent(Event{Kind: EvOfferChosen, Offer: sel.choice.Offer, Breakdown: sel.choice.Breakdown, Filter: f,
+		SearchStarted: started, CachePlan: sel.plan, Profile: prof})
 }
 
 func formatUSD(usd float64) string {
 	return strconv.FormatFloat(usd, 'f', 4, 64)
 }
 
-func (c *Controller) logOfferChoice(ranked []offercost.Ranked, choice offercost.Ranked, plan cachePlan, cl offerChoiceLog) {
+func (c *Controller) logOfferChoice(ranked []offercost.Ranked, sel profileChoice) {
 	if c.deps.Log == nil {
 		return
 	}
-	planMode := plan.mode
+	tries := make([]any, 0, len(sel.tries))
+	for i, t := range sel.tries {
+		tries = append(tries, slog.Group(strconv.Itoa(i), "profile", t.key, "candidates", t.candidates, "reason", t.reason))
+	}
+	if sel.log.machines == nil {
+		c.deps.Log.Info("offer_choice", "gen_next", c.currentGen()+1, "offers", len(ranked), "rule", "no_profile", slog.Group("profiles", tries...))
+		return
+	}
+	choice, cl := sel.choice, sel.log
+	planMode := sel.plan.mode
 	if planMode == "" {
 		planMode = "none"
 	}
@@ -80,13 +122,13 @@ func (c *Controller) logOfferChoice(ranked []offercost.Ranked, choice offercost.
 			"id", choice.Offer.ID, "machine_id", choice.Offer.MachineID, "geo", choice.Offer.Geolocation,
 			"dph", formatUSD(choice.Offer.Hourly.USD()), "download_s", choice.Breakdown.DownloadSeconds,
 			"download_usd", formatUSD(choice.Breakdown.DownloadUSD.USD()), "session_usd", formatUSD(choice.Breakdown.SessionUSD.USD()),
-			"plan", planMode),
+			"plan", planMode, "profile", sel.tries[len(sel.tries)-1].key),
 	}
 	if cl.decision.hasCompare {
 		args = append(args, slog.Group("compare",
 			"pref_usd", formatUSD(cl.decision.prefUSD), "other_usd", formatUSD(cl.decision.otherUSD), "threshold", cl.decision.threshold))
 	}
-	args = append(args, topOffersAttr(ranked, choice.Offer.ID, cl.machines))
+	args = append(args, topOffersAttr(ranked, choice.Offer.ID, cl.machines), slog.Group("profiles", tries...))
 	c.deps.Log.Info("offer_choice", args...)
 }
 
@@ -150,7 +192,7 @@ func dispatchCreate(ctx context.Context, c *Controller, e effCreate) {
 		return
 	}
 	key := c.deps.Worker.WorkerKey(seed, c.deps.InstallationID, e.gen)
-	req := c.deps.Worker.BuildCreate(e.offer, e.breakdown.DiskGB, e.label, key)
+	req := c.deps.Worker.BuildCreate(e.offer, e.profile, e.breakdown.DiskGB, e.label, key)
 	req.Volume = c.volumeAttachFor(ctx, e.gen)
 	id, err := c.deps.Provider.CreateInstance(ctx, req)
 	dropped := false

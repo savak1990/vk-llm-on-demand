@@ -3,10 +3,10 @@ package obs
 
 import "testing"
 
-func TestCatalogHas48SortedUniqueNames(t *testing.T) {
+func TestCatalogHas49SortedUniqueNames(t *testing.T) {
 	c := Catalog()
-	if len(c) != 48 {
-		t.Fatalf("len(Catalog()) = %d, want 48", len(c))
+	if len(c) != 49 {
+		t.Fatalf("len(Catalog()) = %d, want 49", len(c))
 	}
 	seen := map[string]bool{}
 	for i, s := range c {

@@ -15,6 +15,12 @@
   "inet_down_cost": {
     "lte": 0.1
   },
+  "order": [
+    [
+      "dph_total",
+      "asc"
+    ]
+  ],
   "rentable": {
     "eq": true
   },

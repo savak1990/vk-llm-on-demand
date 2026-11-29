@@ -225,6 +225,19 @@ func TestStatusGolden(t *testing.T) {
 	}
 }
 
+func TestRenderStatusProfile(t *testing.T) {
+	var doc statusDoc
+	if err := json.Unmarshal([]byte(`{"state":"READY","instance":{"gpu":"RTX PRO 5000"},"model":{"alias":"inkling-2-mini","contextSize":262144,"profile":{"slots":4,"contextPerSlot":262144,"kvCacheType":"q8_0","gpuRamMiB":73415}}}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	renderStatus(&b, doc)
+	out := b.String()
+	if !strings.Contains(out, "RTX PRO 5000 (72 GB)") || !strings.Contains(out, "profile 4 × 262144 q8_0") {
+		t.Fatalf("status output:\n%s", out)
+	}
+}
+
 func TestJSONRender(t *testing.T) {
 	raw := []byte(`{"state":"READY","ready":true}`)
 	var buf bytes.Buffer

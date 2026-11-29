@@ -36,8 +36,10 @@ type throughputDoc struct {
 }
 
 type modelDoc struct {
-	Alias       string `json:"alias"`
-	ContextSize int    `json:"contextSize"`
+	Alias       string           `json:"alias"`
+	ContextSize int              `json:"contextSize"` // kept for older vk-llm binaries
+	Profile     *store.Profile   `json:"profile,omitempty"`
+	Profiles    []config.Profile `json:"profiles"`
 }
 
 type breakdownDoc struct {
@@ -106,9 +108,16 @@ type costDocument struct {
 }
 
 func buildStatusDocument(snap controller.Snapshot, cfg config.Mgmt, now time.Time) statusDocument {
+	model := modelDoc{Alias: cfg.ModelAlias, Profile: snap.Profile, Profiles: snap.Profiles}
+	switch {
+	case snap.Profile != nil:
+		model.ContextSize = snap.Profile.ContextPerSlot
+	case len(snap.Profiles) > 0:
+		model.ContextSize = snap.Profiles[0].ContextPerSlot
+	}
 	doc := statusDocument{
 		Provider: snap.Provider, State: snap.Public, Desired: snap.Desired,
-		Generation: snap.Generation, Model: modelDoc{Alias: cfg.ModelAlias, ContextSize: cfg.ModelContextSize},
+		Generation: snap.Generation, Model: model,
 		Ready: snap.Public == "READY", Cost: costSummary{
 			EstimatedInstanceUSD: snap.SpendInstanceUSD, EstimatedMonthUSD: snap.SpendMTDUSD, BudgetMonthUSD: snap.BudgetMonthUSD,
 		},

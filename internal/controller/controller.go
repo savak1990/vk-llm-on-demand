@@ -109,6 +109,9 @@ type Snapshot struct {
 	CacheVolumes  []store.CacheVolume
 	StorageMTDUSD float64
 	CacheHit      bool
+
+	Profile  *store.Profile
+	Profiles []config.Profile
 }
 
 type timerKind int

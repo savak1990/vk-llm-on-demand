@@ -38,6 +38,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			setStartOrigin(d, ev)
 			d.Desired = store.DesiredRunning
 			d.RefusedInRow = 0
+			resetServerFailures(d, ev)
 			return nil
 		}, nil
 
@@ -69,6 +70,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			if ev.Kind == EvStart {
 				setStartOrigin(d, ev)
 				d.RefusedInRow = 0
+				resetServerFailures(d, ev)
 			}
 			d.Desired = store.DesiredRunning
 			return nil
@@ -88,6 +90,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			}
 			setStartOrigin(d, ev)
 			d.Desired = store.DesiredRunning
+			resetServerFailures(d, ev)
 			return nil
 		}, nil
 
@@ -131,6 +134,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				Offer:     storeOffer(ev),
 				CreatedAt: f.Now,
 			}
+			p := ev.Profile
+			d.Instance.Profile = &p
 			d.Ops = append(d.Ops, store.Op{Key: fmt.Sprintf("create-%d", d.Generation), StartedAt: f.Now})
 			applyCachePlan(d, ev.CachePlan, f.Now, f.Cfg.Cache.MaxCaches, f.Budget)
 			hour := f.Now.UTC().Format("2006-01-02T15")
@@ -140,7 +145,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				d.AttemptsThisHour = store.Attempts{Hour: hour, Count: 1}
 			}
 			return nil
-		}, []Effect{effCreate{offer: ev.Offer, breakdown: ev.Breakdown, filter: ev.Filter, gen: nextGen, label: label}}
+		}, []Effect{effCreate{offer: ev.Offer, breakdown: ev.Breakdown, filter: ev.Filter, gen: nextGen, label: label, profile: ev.Profile}}
 
 	// T8: the provider confirmed creation — adopt the id and open the
 	// ledger entry; Destroying instead of Booting if Stop/budget beat
@@ -284,6 +289,16 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, []Effect{effProbe{gen: ev.Gen}}
 
+	case isCreatingBootingOrLoading(state) && ev.Kind == EvServerFailed:
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			serverFailure(d, ev.LoadLog, f.Now)
+			return nil
+		}, nil
+
 	// T14: the poster already counted two consecutive non-Ready
 	// observations — destroy; only after Ready does this also flip
 	// desired to STOPPED.
@@ -294,9 +309,12 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				return errStale
 			}
 			d.Instance.State = Destroying.String()
-			if before {
+			switch {
+			case before && spawnedNotHealthy(f.WorkerStages) && opOpen(d, createOpKey(d.Generation)):
+				serverFailure(d, f.WorkerLoadLog, f.Now)
+			case before:
 				finishOp(d, createOpKey(d.Generation), "failed_status", f.Now)
-			} else {
+			default:
 				d.Desired = store.DesiredStopped
 			}
 			return nil
@@ -520,6 +538,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				d.Instance.IdleDeadline = &deadline
 			}
 			finishOp(d, createOpKey(d.Generation), "ready", f.Now)
+			d.ServerFailedInRow = 0
 			return nil
 		}, nil
 
@@ -527,6 +546,12 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 	// unchanged — that is itself the intended behavior, not a gap.
 	default:
 		return state, nil, nil
+	}
+}
+
+func resetServerFailures(d *store.Document, ev Event) {
+	if originOf(ev) == originExplicit {
+		d.ServerFailedInRow = 0
 	}
 }
 
@@ -633,7 +658,7 @@ func searchFilter(f Facts) provider.OfferFilter {
 		}
 	}
 	return provider.OfferFilter{
-		GPUName:              pf.GPUName,
+		GPUNames:             f.Cfg.Selection.GPUAllowList,
 		NumGPUs:              pf.NumGPUs,
 		MinCPUCores:          pf.MinCPUCores,
 		MinCPURAMGB:          pf.MinCPURAMGB,
@@ -654,6 +679,7 @@ func storeOffer(ev Event) store.Offer {
 	o, b := ev.Offer, ev.Breakdown
 	return store.Offer{
 		MachineID: o.MachineID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), InetDown: o.InetDownMbps,
+		GPURAMMiB: o.GPURAMMiB, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
 		Prices: &store.OfferPrices{
 			GPUUSDPerHour: b.GPUHourly.USD(), StorageUSDPerGBMonth: o.StoragePerGBMonth.USD(),
 			DownloadUSDPerGB: o.DownloadPerGB.USD(), UploadUSDPerGB: o.UploadPerGB.USD(),

@@ -70,14 +70,13 @@ sweep stays inside its own label prefix.
 
 {{/*
 Every config.* key becomes one VKLLM_<NAME> entry; this is the single place
-that mapping is written, so configmap.yaml never hand-lists 45 keys inline.
+that mapping is written, so configmap.yaml never hand-lists 64 keys inline.
 */}}
 {{- define "svc.configEnv" -}}
 VKLLM_INSTALLATION_ID: {{ include "svc.installationId" . | quote }}
 VKLLM_STATE_CONFIGMAP: {{ printf "%s-state" .Release.Name | quote }}
 VKLLM_PROVIDER_NAME: {{ .Values.config.provider.name | quote }}
 VKLLM_PROVIDER_API_KEY_FILE: {{ .Values.config.provider.apiKeyFile | quote }}
-VKLLM_PROVIDER_FILTER_GPU_NAME: {{ .Values.config.provider.filter.gpuName | quote }}
 VKLLM_PROVIDER_FILTER_NUM_GPUS: {{ .Values.config.provider.filter.numGpus | int64 | quote }}
 VKLLM_PROVIDER_FILTER_MIN_CPU_CORES: {{ .Values.config.provider.filter.minCpuCores | int64 | quote }}
 VKLLM_PROVIDER_FILTER_MIN_CPU_RAM_GB: {{ .Values.config.provider.filter.minCpuRamGB | int64 | quote }}
@@ -127,10 +126,16 @@ VKLLM_AUTH_WORKER_SEED_FILE: {{ .Values.config.auth.workerSeedFile | quote }}
 VKLLM_MODEL_ALIAS: {{ .Values.config.model.alias | quote }}
 VKLLM_MODEL_URL: {{ required "config.model.url is required: no production value is pinned anywhere yet" .Values.config.model.url | quote }}
 VKLLM_MODEL_SHA256: {{ required "config.model.sha256 is required: no production value is pinned anywhere yet" .Values.config.model.sha256 | quote }}
-VKLLM_MODEL_CONTEXT_SIZE: {{ .Values.config.model.contextSize | int64 | quote }}
-VKLLM_MODEL_PARALLEL: {{ .Values.config.model.parallel | int64 | quote }}
-VKLLM_MODEL_K_CACHE_TYPE: {{ .Values.config.model.kCacheType | quote }}
-VKLLM_MODEL_V_CACHE_TYPE: {{ .Values.config.model.vCacheType | quote }}
+{{- if not .Values.config.model.maxContext }}{{ fail "config.model.maxContext is required" }}{{ end }}
+{{- if not .Values.config.model.vram.kvBytesPerTokenF16 }}{{ fail "config.model.vram.kvBytesPerTokenF16 is required" }}{{ end }}
+VKLLM_MODEL_MAX_CONTEXT: {{ .Values.config.model.maxContext | int64 | quote }}
+VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16: {{ .Values.config.model.vram.kvBytesPerTokenF16 | int64 | quote }}
+VKLLM_MODEL_VRAM_PER_SLOT_MIB: {{ .Values.config.model.vram.perSlotMiB | int64 | quote }}
+VKLLM_MODEL_VRAM_OVERHEAD_MIB: {{ .Values.config.model.vram.overheadMiB | int64 | quote }}
+VKLLM_MODEL_PROFILES: {{ .Values.config.model.profiles | toJson | quote }}
+VKLLM_SELECTION_GPU_ALLOW_LIST: {{ join "," .Values.config.selection.gpuAllowList | quote }}
+VKLLM_SELECTION_VRAM_MARGIN_MIB: {{ .Values.config.selection.vramMarginMiB | int64 | quote }}
+VKLLM_SELECTION_MAX_DOWNLOAD: {{ .Values.config.selection.maxDownload | quote }}
 VKLLM_MODEL_GENERATION_TIMEOUT: {{ .Values.config.model.generationTimeout | quote }}
 VKLLM_WORKER_IMAGE: {{ required "config.worker.image is required: no production value is pinned anywhere yet" .Values.config.worker.image | quote }}
 VKLLM_WORKER_DEAD_MAN_TIMEOUT: {{ .Values.config.worker.deadManTimeout | quote }}

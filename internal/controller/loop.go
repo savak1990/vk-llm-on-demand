@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/obs"
@@ -108,13 +109,21 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 
 	now := c.deps.Clock.Now()
 	ev.Reason = c.gateReason(state, ev, doc, now)
+	stages, loadLog := c.progressFor(doc.Generation)
+	// EvProviderObserved never carries its own log, so the provider-terminal
+	// path falls back to the generation's own progress read.
+	ll := ev.LoadLog
+	if len(ll) == 0 {
+		ll = loadLog
+	}
 	next, mutate, effects := decide(state, ev, Facts{
-		Now: now, Doc: doc, InFlight: inFlight,
+		Now: now, Doc: doc, InFlight: inFlight, WorkerStages: stages, WorkerLoadLog: loadLog,
 		Cfg: c.deps.Config, Budget: c.deps.Budget,
 	})
 
 	outcome, outcomeOK := provisionOutcome(state, next, ev)
 	var change rentalChange
+	workerFailed := false
 	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation),
 		tokensPerSecond: c.tokensPerSecondFor(doc.Generation)}
 
@@ -139,6 +148,11 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.deps.Log.Warn("controller: offer refused, machine denylisted for 1h", "machine_id", doc.Instance.Offer.MachineID,
 				"refused_in_row", doc.RefusedInRow+1, "start_ended", ev.Reason == "offers_refused", "err", ev.Err)
 		}
+		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && spawnedNotHealthy(stages)
+		if (ev.Kind == EvServerFailed || terminalFailure) && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
+			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ll, " | "))
+		}
+		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {
 			result := "miss"
@@ -178,7 +192,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	}
 	c.generation = doc.Generation
 	if next == Destroying {
-		c.failing = ev.Kind == EvProviderObserved || ev.Kind == EvWorkerFailed ||
+		c.failing = ev.Kind == EvProviderObserved || ev.Kind == EvWorkerFailed || ev.Kind == EvServerFailed ||
 			(ev.Kind == EvDeadlineExpired && state != Draining)
 	}
 	if (ev.Kind == EvStart || next == Idle) && isUnavailableReason(ev.Reason) {
@@ -186,6 +200,9 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	}
 	if next == Searching || (ev.Kind == EvStart && ev.Reason == "") {
 		c.unavailable = ""
+	}
+	if workerFailed {
+		c.unavailable = "worker_failed"
 	}
 	if next != state {
 		c.state = next
@@ -197,6 +214,13 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	c.mu.Unlock()
 	if next == Searching {
 		c.setLastError("")
+	}
+	if workerFailed {
+		tail := "llama-server exited before ready"
+		if n := len(ll); n > 0 {
+			tail = strings.Join(ll[max(0, n-5):], " | ")
+		}
+		c.setLastError("worker_failed: " + tail)
 	}
 
 	if next == Destroying && state != Destroying {
@@ -236,7 +260,7 @@ func isDenial(reason string) bool { return reason != "" && reason != "backoff" }
 // enum; "provider_error" and "backoff" are denials but not that.
 func isUnavailableReason(reason string) bool {
 	switch reason {
-	case "no_offer", "budget_exhausted", "balance_low", "attempts_exhausted", "offers_refused":
+	case "no_offer", "budget_exhausted", "balance_low", "attempts_exhausted", "offers_refused", "worker_failed":
 		return true
 	default:
 		return false
@@ -259,6 +283,9 @@ func (c *Controller) gateReason(state State, ev Event, doc store.Document, now t
 	}
 	if !offer && state != Idle && state != Draining && state != Destroying {
 		return ""
+	}
+	if ev.Kind == EvStart && ev.Origin == originDemand && doc.ServerFailedInRow >= maxServerFailures {
+		return "worker_failed"
 	}
 	if c.deps.Budget != nil {
 		c.balanceMu.Lock()

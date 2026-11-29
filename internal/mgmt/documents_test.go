@@ -21,8 +21,9 @@ func TestBuildStatusDocumentReadySnapshot(t *testing.T) {
 		GPUName: "L40S", MachineID: 12345, Hourly: provider.Money(710000),
 		CreatedAt: readyAt, ReadyAt: &readyAt, IdleDeadline: &deadline,
 		InstallationID: "4f2c1a9b0e77", LabelPrefix: "vkllm:4f2c1a9b0e77:",
+		Profiles: []config.Profile{{ContextPerSlot: 32768}},
 	}
-	cfg := config.Mgmt{ProviderName: "vastai", ModelAlias: "qwen3.6-35b-a3b", ModelContextSize: 32768}
+	cfg := config.Mgmt{ProviderName: "vastai", ModelAlias: "qwen3.6-35b-a3b"}
 	doc := buildStatusDocument(snap, cfg, now)
 
 	if doc.State != "READY" || doc.Desired != "RUNNING" || !doc.Ready {
@@ -207,6 +208,19 @@ func TestStatusDocumentCacheVolumes(t *testing.T) {
 	doc := buildStatusDocument(snap, config.Mgmt{}, time.Unix(0, 0))
 	if len(doc.CacheVolumes) != 1 || doc.CacheVolumes[0].MachineID != 40508 || doc.CacheVolumes[0].State != "ready" || !doc.CacheVolumes[0].ExpiresAt.Equal(exp) {
 		t.Fatalf("CacheVolumes = %+v", doc.CacheVolumes)
+	}
+}
+
+func TestStatusModelProfile(t *testing.T) {
+	p := store.Profile{Slots: 4, ContextPerSlot: 262144, KVCacheType: "q8_0", GPURAMMiB: 73415}
+	snap := controller.Snapshot{Profile: &p, Profiles: []config.Profile{{Slots: 4, ContextPerSlot: 262144, KVCacheType: "q8_0", Cache: "any"}}}
+	doc := buildStatusDocument(snap, config.Mgmt{ModelAlias: "inkling-2-mini"}, time.Now())
+	if doc.Model.ContextSize != 262144 || doc.Model.Profile == nil || len(doc.Model.Profiles) != 1 {
+		t.Fatalf("model = %+v", doc.Model)
+	}
+	idle := buildStatusDocument(controller.Snapshot{Profiles: snap.Profiles}, config.Mgmt{ModelAlias: "inkling-2-mini"}, time.Now())
+	if idle.Model.ContextSize != 262144 || idle.Model.Profile != nil {
+		t.Fatalf("idle model = %+v", idle.Model)
 	}
 }
 

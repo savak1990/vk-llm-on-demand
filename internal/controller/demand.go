@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/store"
@@ -122,6 +123,18 @@ func (c *Controller) readProgress(ctx context.Context, gen int64) {
 	c.progressMu.Lock()
 	c.progress, c.progressGen = p, gen
 	c.progressMu.Unlock()
+	if slices.Contains(p.Stages, "fail_server") {
+		c.postEvent(Event{Kind: EvServerFailed, Gen: gen, LoadLog: p.LoadLog})
+	}
+}
+
+func (c *Controller) progressFor(gen int64) (stages, loadLog []string) {
+	c.progressMu.Lock()
+	defer c.progressMu.Unlock()
+	if c.progressGen != gen {
+		return nil, nil
+	}
+	return slices.Clone(c.progress.Stages), slices.Clone(c.progress.LoadLog)
 }
 
 // rearmDemandAfterRecovery gives a demand start that survived a restart

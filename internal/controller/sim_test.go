@@ -107,6 +107,9 @@ func buildHarness(t *testing.T) *harness {
 			IdleShutdownTimeout: 1800 * time.Second, ShutdownDrainTimeout: 60 * time.Second,
 			StartupTimeout: 900 * time.Second, MaxLifetime: 12 * time.Hour,
 			MaxProvisionAttemptsPerHour: 3, ReconcileInterval: 60 * time.Second, MaxDiskGB: 200,
+			Model: config.ModelConfig{MaxContext: 1 << 20, KVBytesPerTokenF16: 32768, OverheadMiB: 1536,
+				Profiles: []config.Profile{{Slots: 1, ContextPerSlot: 4096, KVCacheType: "f16", Cache: "any"}}},
+			Selection: config.SelectionConfig{MaxDownload: 10 * time.Minute},
 		},
 		Reg: reg, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})

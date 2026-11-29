@@ -329,7 +329,9 @@ func TestTransitionTable(t *testing.T) {
 		doc.Desired = store.DesiredRunning
 		offer := provider.Offer{ID: 11, MachineID: 42, Hourly: 615556, GPUName: "L40S", DphBase: 560000, DownloadPerGB: 39063, UploadPerGB: 39063, StoragePerGBMonth: 666667, InetDownMbps: 889.4}
 		bd := offercost.Breakdown{DiskGB: 60, ModelBytes: 29_200_000_000, HorizonSeconds: 1800, DownloadSeconds: 263, GPUHourly: 560000, StorageHourly: 55556, DownloadUSD: 1140640, SessionUSD: 1493388}
-		next, mutate, effects := decide(Searching, Event{Kind: EvOfferChosen, Offer: offer, Breakdown: bd}, Facts{Now: now, Doc: doc})
+		offer.GPURAMMiB = 49140
+		prof := store.Profile{Slots: 4, ContextPerSlot: 262144, KVCacheType: "q8_0", Cache: "any", NeedMiB: 48164, EstimateMiB: 46116, GPURAMMiB: 49140}
+		next, mutate, effects := decide(Searching, Event{Kind: EvOfferChosen, Offer: offer, Breakdown: bd, Profile: prof}, Facts{Now: now, Doc: doc})
 		if next != Creating || mutate == nil || len(effects) != 1 {
 			t.Fatalf("T5: next=%v mutate=%v effects=%v", next, mutate != nil, effects)
 		}
@@ -353,8 +355,11 @@ func TestTransitionTable(t *testing.T) {
 		if o.Estimate == nil || o.Estimate.DiskGB != 60 || o.Estimate.DownloadUSD != 1.14064 || o.Estimate.SessionUSD != 1.493388 || o.Estimate.DownloadSeconds != 263 {
 			t.Fatalf("T5 estimate = %+v", o.Estimate)
 		}
-		if ce := effects[0].(effCreate); ce.breakdown.DiskGB != 60 {
-			t.Fatalf("T5 effCreate breakdown = %+v", ce.breakdown)
+		if ce := effects[0].(effCreate); ce.breakdown.DiskGB != 60 || ce.profile != prof {
+			t.Fatalf("T5 effCreate = %+v", ce)
+		}
+		if got.Instance.Profile == nil || *got.Instance.Profile != prof || o.GPURAMMiB != 49140 {
+			t.Fatalf("T5 instance profile = %+v, offer VRAM = %d", got.Instance.Profile, o.GPURAMMiB)
 		}
 	})
 

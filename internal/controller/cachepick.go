@@ -182,16 +182,23 @@ func pickOfferWhy(in pickInput) (offercost.Ranked, cachePlan, offerDecision) {
 	return in.ranked[0], cachePlan{}, offerDecision{rule: "cheapest"}
 }
 
-// cacheChoice never fails the search: a store or provider error only
+type cacheGather struct {
+	in      pickInput
+	status  map[int64]machineCache
+	size    int
+	enabled bool
+	reason  cacheReason
+}
+
+// gatherCache never fails the search: a store or provider error only
 // removes the cache from the choice.
-func (c *Controller) cacheChoice(ctx context.Context, ranked []offercost.Ranked, modelBytes int64, disk int) (offercost.Ranked, cachePlan, offerChoiceLog) {
+func (c *Controller) gatherCache(ctx context.Context, doc store.Document, docErr error, ranked []offercost.Ranked, modelBytes int64, disk int) cacheGather {
 	cfg := c.deps.Config.Cache
 	if cfg.MaxCaches == 0 {
-		return ranked[0], cachePlan{}, offerChoiceLog{decision: offerDecision{rule: "cheapest"}, machines: allMachinesReason(ranked, reasonCacheDisabled)}
+		return cacheGather{in: pickInput{ranked: ranked}, reason: reasonCacheDisabled}
 	}
-	doc, _, err := c.deps.Store.Load(ctx)
-	if err != nil {
-		return ranked[0], cachePlan{}, offerChoiceLog{decision: offerDecision{rule: "cheapest"}, machines: allMachinesReason(ranked, reasonStoreLoadFailed)}
+	if docErr != nil {
+		return cacheGather{in: pickInput{ranked: ranked}, reason: reasonStoreLoadFailed}
 	}
 	ready := usableReady(doc, c.deps.ModelURL, c.deps.ModelSHA256)
 	in := pickInput{ranked: ranked, ready: ready, hit: map[int64]offercost.Ranked{}, seedable: map[int64]provider.VolumeOffer{}, threshold: cfg.PreferThreshold}
@@ -273,9 +280,30 @@ func (c *Controller) cacheChoice(ctx context.Context, ranked []offercost.Ranked,
 			}
 		}
 	}
+	return cacheGather{in: in, status: status, size: size, enabled: true}
+}
+
+// pick runs the cache-choice rules on a subset of g.in.ranked.
+func (c *Controller) pick(g cacheGather, ranked []offercost.Ranked) (offercost.Ranked, cachePlan, offerChoiceLog) {
+	if !g.enabled {
+		return ranked[0], cachePlan{}, offerChoiceLog{decision: offerDecision{rule: "cheapest"}, machines: allMachinesReason(ranked, g.reason)}
+	}
+	in := g.in
+	in.ranked = ranked
 	choice, plan, decision := pickOfferWhy(in)
-	plan.sizeGB, plan.modelURL, plan.sha256 = size, c.deps.ModelURL, c.deps.ModelSHA256
-	return choice, plan, offerChoiceLog{decision: decision, machines: status}
+	plan.sizeGB, plan.modelURL, plan.sha256 = g.size, c.deps.ModelURL, c.deps.ModelSHA256
+	return choice, plan, offerChoiceLog{decision: decision, machines: g.status}
+}
+
+// cacheChoice keeps its signature: load the store once, gather, then pick
+// over every ranked offer.
+func (c *Controller) cacheChoice(ctx context.Context, ranked []offercost.Ranked, modelBytes int64, disk int) (offercost.Ranked, cachePlan, offerChoiceLog) {
+	var doc store.Document
+	var err error
+	if c.deps.Config.Cache.MaxCaches != 0 {
+		doc, _, err = c.deps.Store.Load(ctx)
+	}
+	return c.pick(c.gatherCache(ctx, doc, err, ranked, modelBytes, disk), ranked)
 }
 
 // occupiedMachines holds every machine with a live volume of ours, so a
