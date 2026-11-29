@@ -90,7 +90,7 @@ func RegisterMetrics(reg prometheus.Registerer) {
 	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan"} {
 		shutdownsTotal.WithLabelValues(r)
 	}
-	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused"} {
+	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "host_error", "boot_timeout"} {
 		provisionAttemptsTotal.WithLabelValues(o)
 	}
 	for _, o := range []string{"ok", "retryable", "terminal", "fatal"} {
@@ -155,6 +155,8 @@ func setGPUState(public string) {
 // reason, replaying decide.go's idle/lifetime guards rather than editing it.
 func shutdownReason(state, next State, ev Event, inFlight int, doc store.Document, cfg config.Controller, now time.Time) (string, bool) {
 	switch {
+	case hostErrorObserved(state, ev) && next == Destroying:
+		return "failure", true
 	case isCreatingThroughDraining(state) && ev.Kind == EvProviderObserved && ev.Status.Terminal() && next == Destroying:
 		return "failure", true
 	case isCreatingBootingOrLoading(state) && ev.Kind == EvServerFailed && next == Destroying:
@@ -204,10 +206,14 @@ func provisionOutcome(state, next State, ev Event) (string, bool) {
 		return "refused", true
 	case state == Creating && next == Idle && ev.Kind == EvCreateFailed:
 		return "provider_error", true
+	case hostErrorObserved(state, ev) && next == Destroying:
+		return "host_error", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && (ev.Kind == EvProviderObserved && ev.Status.Terminal() || ev.Kind == EvServerFailed):
 		return "failed_status", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvDeadlineExpired:
 		return "deadline_exceeded", true
+	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvBootTimeout:
+		return "boot_timeout", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && (ev.Kind == EvStop || ev.Kind == EvBudgetExhausted):
 		return "cancelled", true
 	case state == Creating && next == Destroying && ev.Kind == EvCreated:

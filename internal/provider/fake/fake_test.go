@@ -127,6 +127,19 @@ func TestFakeSharesFilter(t *testing.T) {
 	}
 }
 
+func TestFakeExcludesBlockedHosts(t *testing.T) {
+	f := New(clock.Real{})
+	f.SetOffers(
+		provider.Offer{ID: 1, MachineID: 146261, HostID: 388199, Hourly: 500000},
+		provider.Offer{ID: 2, MachineID: 157380, HostID: 388199, Hourly: 500000},
+		provider.Offer{ID: 3, MachineID: 3, HostID: 5, Hourly: 600000},
+	)
+	got, err := f.SearchOffers(context.Background(), provider.OfferFilter{MaxHourly: 800000, ExcludeHostIDs: []int64{388199}})
+	if err != nil || len(got) != 1 || got[0].ID != 3 {
+		t.Fatalf("SearchOffers = %+v, %v; want only offer 3", got, err)
+	}
+}
+
 func TestFakeSeeded(t *testing.T) {
 	f := NewSeeded(clock.Real{})
 	ctx := context.Background()

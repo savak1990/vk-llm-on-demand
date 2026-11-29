@@ -97,6 +97,7 @@ const (
 	EvBudgetExhausted
 	EvGone
 	EvServerFailed
+	EvBootTimeout
 )
 
 // Event is the loop's single input type; decide handles every (State,
@@ -123,6 +124,7 @@ type Event struct {
 	Status        provider.InstanceStatus
 	SSHHost       string
 	SSHPort       int
+	StatusMsg     string
 	LoadLog       []string
 }
 

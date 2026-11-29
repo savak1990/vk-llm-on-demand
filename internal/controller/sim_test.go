@@ -1692,13 +1692,14 @@ func TestAC24_AttemptsCap(t *testing.T) {
 		t.Fatalf("Calls(create) at t=960 = %d, want 2", h.prov.Calls("create"))
 	}
 
-	h.Settle(t0.Add(1979 * time.Second))
+	// A deadline denylists its machine, so the backoff stays at 1 min instead of doubling.
+	h.Settle(t0.Add(1919 * time.Second))
 	if h.prov.Calls("create") != 2 {
-		t.Fatalf("Calls(create) before t=1980 = %d, want 2", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) before t=1920 = %d, want 2", h.prov.Calls("create"))
 	}
-	h.Settle(t0.Add(1980 * time.Second))
+	h.Settle(t0.Add(1920 * time.Second))
 	if h.prov.Calls("create") != 3 {
-		t.Fatalf("Calls(create) at t=1980 = %d, want 3", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) at t=1920 = %d, want 3", h.prov.Calls("create"))
 	}
 
 	h.Settle(t0.Add(2880 * time.Second))

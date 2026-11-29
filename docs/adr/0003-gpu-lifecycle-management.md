@@ -8,6 +8,10 @@ rolling inactivity deadline measured from readiness and the end of the
 last inference, no workflow leases, `maxLifetime` 12h, `drainTimeout` 60s.
 The public state names of ADR 0011 §6 map onto §2 below. Demand-triggered
 provisioning (§2 "demand") applies only to on-demand mode (ADR 0010).
+The §5 backoff is amended by [ADR 0024](0024-gpu-requirements-derived-from-model-profiles.md)
+decision 11 (2026-11-29): cancelled creates do not count, and after a
+failure that denied its machine (deadline, host error, boot timeout) the
+wait is 1 minute instead of doubling.
 
 ## Context
 

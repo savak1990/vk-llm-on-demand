@@ -1,6 +1,9 @@
 package provider
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // Admit applies the price caps, the disk minimum and the denylist locally;
 // the server filter is not the guarantee.
@@ -17,7 +20,13 @@ func Admit(o Offer, f OfferFilter) bool {
 	if o.GPURAMMiB < f.MinGPURAMMiB {
 		return false
 	}
-	return !slices.Contains(f.ExcludeMachineIDs, o.MachineID)
+	// Vast writes the country code last, as in "China, CN".
+	for _, cc := range f.ExcludeCountries {
+		if o.Geolocation == cc || strings.HasSuffix(o.Geolocation, ", "+cc) {
+			return false
+		}
+	}
+	return !slices.Contains(f.ExcludeMachineIDs, o.MachineID) && !slices.Contains(f.ExcludeHostIDs, o.HostID)
 }
 
 // Filter reuses offers' backing array; callers pass a slice they own.

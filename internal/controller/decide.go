@@ -260,6 +260,19 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, nil
 
+	// A container-runtime failure before Ready is the host failing to start the
+	// container, which no wait fixes: destroy now instead of at the startup deadline.
+	case hostErrorObserved(state, ev):
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			finishOp(d, createOpKey(d.Generation), "host_error", f.Now)
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(time.Hour)})
+			return nil
+		}, nil
+
 	// T12: the instance is running with an address — dial it, using
 	// only this observation's host/port, never the document.
 	case state == Booting && ev.Kind == EvProviderObserved && ev.Status == provider.StatusRunning && ev.SSHHost != "":
@@ -343,6 +356,24 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				MachineID: d.Instance.Offer.MachineID,
 				Until:     f.Now.Add(time.Hour),
 			})
+			return nil
+		}, nil
+
+	// The worker never came up within the boot timeout (a healthy host boots in
+	// minutes): destroy, keep the machine off for a day, and let the backoff retry.
+	case (state == Creating || state == Booting) && ev.Kind == EvBootTimeout:
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || !opOpen(d, createOpKey(d.Generation)) || d.Instance.HostKeyFingerprint != "" ||
+				!isState(d.Instance.State, Creating, Booting) || d.Instance.CreatedAt.Add(f.Cfg.BootTimeout).After(f.Now) {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			if d.Desired == store.DesiredStopped {
+				finishOp(d, createOpKey(d.Generation), "cancelled", f.Now)
+				return nil
+			}
+			finishOp(d, createOpKey(d.Generation), "boot_timeout", f.Now)
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(24 * time.Hour)})
 			return nil
 		}, nil
 
@@ -635,6 +666,7 @@ func finishOp(d *store.Document, key, outcome string, now time.Time) {
 	op.Outcome = outcome
 	t := now
 	op.FinishedAt = &t
+	recordHostOutcome(d, outcome, now)
 }
 
 func providerIDString(id provider.InstanceID) string { return fmt.Sprintf("%d", int64(id)) }
@@ -672,13 +704,15 @@ func searchFilter(f Facts) provider.OfferFilter {
 		MaxDownloadPerGB:     provider.FromUSD(f.Cfg.MaxDownloadPriceUSDPerGB),
 		MaxStoragePerGBMonth: provider.FromUSD(f.Cfg.MaxStoragePriceUSDPerGBMonth),
 		ExcludeMachineIDs:    excl,
+		ExcludeHostIDs:       blockedHosts(f.Doc, f.Now),
+		ExcludeCountries:     f.Cfg.Selection.ExcludeCountries,
 	}
 }
 
 func storeOffer(ev Event) store.Offer {
 	o, b := ev.Offer, ev.Breakdown
 	return store.Offer{
-		MachineID: o.MachineID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), InetDown: o.InetDownMbps,
+		MachineID: o.MachineID, HostID: o.HostID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), InetDown: o.InetDownMbps,
 		GPURAMMiB: o.GPURAMMiB, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
 		Prices: &store.OfferPrices{
 			GPUUSDPerHour: b.GPUHourly.USD(), StorageUSDPerGBMonth: o.StoragePerGBMonth.USD(),

@@ -6,7 +6,8 @@ Proposed (2026-11-28). Implemented by [CORE-350](../../specs/core/350-A-model-de
 Supersedes the ranking order of ADR 0018 §1 (profile order now comes
 before session cost; session cost still ranks the offers inside one
 profile) and the CORE-300 exclusion of an automatic VRAM fit check.
-Changes the default `maxHourlyPriceUSD` from $0.80 to $0.70. ADR 0014 (the
+Changes the default `maxHourlyPriceUSD` from $0.80 to $0.70.
+Amends ADR 0003 §5 (backoff after a machine deny, decision 11). ADR 0014 (the
 cache preference), ADR 0022 (the model) and ADR 0023 (bid prices) stay.
 
 ## Context
@@ -70,6 +71,17 @@ formula from the GGUF header is wrong for it.
    VRAM that `nvidia-smi` and the llama-server load log report.
 9. **Hourly cap $0.70.** The default `maxHourlyPriceUSD` becomes $0.70;
    it bounds every profile.
+10. **Host faults.** A host is blocked for 30 days, for rentals and cache
+    volumes, after 3 failed starts with no Ready on it (a refused create
+    does not count); a container-runtime error before Ready destroys the
+    instance at once.
+11. **Boot timeout and countries.** An instance whose SSH link is not up
+    4 min after creation is destroyed, its machine denied for 24 h and its
+    host given a fault; offers in China (`CN`) are excluded by default.
+    The create backoff skips cancelled creates and waits only 1 min when
+    the latest failure denied its machine (deadline, host error, boot
+    timeout), since the retry goes to another machine; other failures keep
+    the doubling backoff, and the hourly attempt budget stays the bound.
 
 ## Alternatives considered
 

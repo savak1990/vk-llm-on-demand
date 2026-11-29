@@ -163,7 +163,7 @@ func applyCachePlan(d *store.Document, p cachePlan, now time.Time, maxCaches int
 		markRoomForSeed(d, now, maxCaches)
 		label := volumeLabel(d.InstallationID, d.Generation)
 		d.Cache.Volumes = append(d.Cache.Volumes, store.CacheVolume{
-			Label: label, VolumeOfferID: p.volumeOfferID, MachineID: d.Instance.Offer.MachineID,
+			Label: label, VolumeOfferID: p.volumeOfferID, MachineID: d.Instance.Offer.MachineID, HostID: d.Instance.Offer.HostID,
 			ModelURL: p.modelURL, SHA256: p.sha256, SizeGB: p.sizeGB, StorageUSDPerGBMonth: p.storageUSD,
 			State: store.CacheSeeding, CreatedGen: d.Generation, InUseGen: d.Generation, CreatedAt: now,
 		})

@@ -10,6 +10,11 @@ adrs: ["0011", "0010", "0012", "0003", "0001", "0002", "0004", "0005", "0006", "
 
 **Status note:** DONE 2026-11-03. Written 2026-11-01 before any code existed; updated 2026-11-01 for explicit provisioning (ADR 0010) and the rolling 30-minute idle rule (ADR 0011); implementation, the simulation harness and AC1–AC27 landed on `core-050-controller` and this write-back carries it to DONE.
 
+**2026-11-29 amendment (CORE-350, ADR 0024 decision 11):** step 7 also
+skips `cancelled` creates, and the wait is 1 min when the latest failed
+create ended `deadline`, `host_error` or `boot_timeout`, which denied its
+machine. AC24's third create therefore comes at t=1920, not t=1980.
+
 **Complexity:** L
 **Risk:** high — this package decides when money is spent and when a live instance is destroyed
 **Estimated effort:** three to four sessions (14–18 h), half of it the simulation harness and the tunnel

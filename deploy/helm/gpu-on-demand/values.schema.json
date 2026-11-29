@@ -74,7 +74,8 @@
           "properties": {
             "gpuAllowList": { "type": "array", "minItems": 1, "items": { "type": "string" } },
             "vramMarginMiB": { "type": "integer", "minimum": 0 },
-            "maxDownload": { "type": "string" }
+            "maxDownload": { "type": "string" },
+            "excludeCountries": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[A-Z]{2}$" } }
           }
         },
         "worker": {
@@ -93,6 +94,7 @@
           "type": "object",
           "properties": {
             "provisioningMode": { "type": "string", "enum": ["explicit", "on-demand"] },
+            "bootTimeout": { "type": "string" },
             "idleShutdown": {
               "type": "object",
               "properties": {

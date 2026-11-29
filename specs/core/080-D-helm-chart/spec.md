@@ -37,6 +37,10 @@ schema snippet and the rendered key count below are updated to match; the
 2026-11-06 Evidence section is left as the original record and is not
 restated.
 
+**2026-11-29 amendment (CORE-350):** two new keys,
+`config.lifecycle.bootTimeout` and `config.selection.excludeCountries`. The
+values table and the rendered key count below are updated to match.
+
 **Complexity:** M — many small templates and a long values schema, no business logic.
 **Risk:** medium — a wrong RBAC verb, a wrong `config.*` → env-var mapping, or a schema guard that does not actually block `idleShutdown.enabled: false` breaks safety invisibly, because nothing here is unit-testable in Go.
 **Estimated effort:** one session (4–6 h)
@@ -116,6 +120,7 @@ Each `config.<path>` value becomes one `VKLLM_<NAME>` entry in the rendered `Con
 | `config.lifecycle.shutdown.drainTimeout` | `60s` | `VKLLM_LIFECYCLE_SHUTDOWN_DRAIN_TIMEOUT` — manual stop, lifetime and budget drains alike |
 | `config.lifecycle.shutdown.allowForce` | `false` | `VKLLM_LIFECYCLE_SHUTDOWN_ALLOW_FORCE` — gates the future `force` stop (ADR 0011 §3) |
 | `config.lifecycle.startupTimeout` | `15m` | `VKLLM_LIFECYCLE_STARTUP_TIMEOUT` (was `gpu.startupDeadline`) |
+| `config.lifecycle.bootTimeout` | `4m` | `VKLLM_LIFECYCLE_BOOT_TIMEOUT` — create to SSH link; `>= 1m` and below `startupTimeout` |
 | `config.lifecycle.safety.maxHourlyPriceUSD` | `0.70` | `VKLLM_LIFECYCLE_SAFETY_MAX_HOURLY_PRICE_USD` |
 | `config.lifecycle.safety.maxDownloadPriceUSDPerGB` | `0.10` | `VKLLM_LIFECYCLE_SAFETY_MAX_DOWNLOAD_PRICE_USD_PER_GB` — an offer above this MUST NOT be created (CORE-210 R3) |
 | `config.lifecycle.safety.maxStoragePriceUSDPerGBMonth` | `1.00` | `VKLLM_LIFECYCLE_SAFETY_MAX_STORAGE_PRICE_USD_PER_GB_MONTH` — an offer above this MUST NOT be created (CORE-210 R3) |
@@ -152,6 +157,7 @@ Each `config.<path>` value becomes one `VKLLM_<NAME>` entry in the rendered `Con
 | `config.selection.gpuAllowList` | see `internal/config/model.go` | `VKLLM_SELECTION_GPU_ALLOW_LIST` (comma list) — searched instead of a single GPU name |
 | `config.selection.vramMarginMiB` | `2048` | `VKLLM_SELECTION_VRAM_MARGIN_MIB` |
 | `config.selection.maxDownload` | `10m` | `VKLLM_SELECTION_MAX_DOWNLOAD` — an offer above this is skipped unless its machine is a cache hit |
+| `config.selection.excludeCountries` | `[CN]` | `VKLLM_SELECTION_EXCLUDE_COUNTRIES` (comma list of two-letter codes) — offers in these countries are never searched or admitted |
 | `config.worker.image` | no default, required | `VKLLM_WORKER_IMAGE` |
 | `config.worker.deadManTimeout` | `""` (empty → derives `lifecycle.idleShutdown.timeout + 10m`) | `VKLLM_WORKER_DEAD_MAN_TIMEOUT` |
 | `config.mgmt.rateLimitPerKeyRPM` | `60` | `VKLLM_MGMT_RATE_LIMIT_RPM` |
@@ -166,7 +172,7 @@ Each `config.<path>` value becomes one `VKLLM_<NAME>` entry in the rendered `Con
 
 The management API reads the monthly budget from the controller snapshot, not from its own config; there is no separate management-side budget value (CORE-190).
 
-62 `config.*` rows above, each always rendered (empty string when the default is empty), never conditional — a value absent from the ConfigMap would silently fall back to whatever default `internal/config` compiles in, which this chart cannot see or test. Two fixed keys outside the `config.*` table:
+64 `config.*` rows above, each always rendered (empty string when the default is empty), never conditional — a value absent from the ConfigMap would silently fall back to whatever default `internal/config` compiles in, which this chart cannot see or test. Two fixed keys outside the `config.*` table:
 
 | Env var | Value | Why it is not a `config.*` row |
 |---|---|---|
@@ -372,7 +378,7 @@ One `Service`, one port, two public paths. `httproute.yaml` renders one `HTTPRou
 - R10. `strategy.type` MUST be `Recreate`; the chart MUST fail its render when `replicaCount` is not exactly `1`. (source: ADR 0003 §1)
 - R11. Probes MUST target `/healthz` and `/readyz` on container port 9090, matching CORE-010 R6/R7, and MUST NOT depend on a GPU instance existing. (source: CORE-010 R6, R7, FR-1.7)
 - R12. Each `existingSecrets.*` Secret MUST be mounted as files — `provider` and `ssh` under `/etc/vkllm/secrets/{provider,ssh}`, `apiKeys` under `/etc/vkllm/api-keys/` — and MUST NOT be exposed through `env` or `envFrom`. (source: ADR 0009 §1)
-- R13. The rendered application `ConfigMap` MUST contain exactly the 62 `VKLLM_*` keys listed in this spec's `config.*` table plus the two fixed keys `VKLLM_STATE_CONFIGMAP` and `VKLLM_INSTALLATION_ID`, 64 total, with no other key. (source: architecture §9, CORE-220, CORE-350)
+- R13. The rendered application `ConfigMap` MUST contain exactly the 64 `VKLLM_*` keys listed in this spec's `config.*` table plus the two fixed keys `VKLLM_STATE_CONFIGMAP` and `VKLLM_INSTALLATION_ID`, 66 total, with no other key. (source: architecture §9, CORE-220, CORE-350)
 - R14. `values.yaml` MUST NOT contain a hostname, a domain, an `fqdn` value or a secret value anywhere in its defaults. (source: C-14, NFR-8.6)
 - R15. The chart MUST render without error, and without any `HTTPRoute` or `Ingress` object, when both `httpRoute.enabled` and `ingress.enabled` are `false`, and MUST install on any Kubernetes cluster with no ingress controller present. (source: NFR-9.2, C-23)
 - R16. `helm uninstall` MUST leave no `ConfigMap` behind, including the state document's `ConfigMap`; `helm upgrade` MUST leave the state document's content untouched. (source: NFR-9.1, ADR 0004 §1)

@@ -47,6 +47,8 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 	needs := profileNeeds(cfg, bytes, doc, started)
 	f := e.filter
 	f.MinDiskGB = disk
+	// The fresh load also sees a block that the transition queuing this search just wrote.
+	f.ExcludeHostIDs = blockedHosts(doc, started)
 	seen := map[int64]bool{}
 	searched := map[int]bool{}
 	var offers []provider.Offer
@@ -119,7 +121,7 @@ func (c *Controller) logOfferChoice(ranked []offercost.Ranked, sel profileChoice
 		"offers", len(ranked),
 		"rule", cl.decision.rule,
 		slog.Group("chosen",
-			"id", choice.Offer.ID, "machine_id", choice.Offer.MachineID, "geo", choice.Offer.Geolocation,
+			"id", choice.Offer.ID, "machine_id", choice.Offer.MachineID, "host_id", choice.Offer.HostID, "geo", choice.Offer.Geolocation,
 			"dph", formatUSD(choice.Offer.Hourly.USD()), "download_s", choice.Breakdown.DownloadSeconds,
 			"download_usd", formatUSD(choice.Breakdown.DownloadUSD.USD()), "session_usd", formatUSD(choice.Breakdown.SessionUSD.USD()),
 			"plan", planMode, "profile", sel.tries[len(sel.tries)-1].key),
@@ -145,7 +147,7 @@ func topOffersAttr(ranked []offercost.Ranked, chosenID int64, machines map[int64
 
 func offerAttr(key string, r offercost.Ranked, mc machineCache) slog.Attr {
 	attrs := []any{
-		"id", r.Offer.ID, "machine_id", r.Offer.MachineID, "geo", r.Offer.Geolocation,
+		"id", r.Offer.ID, "machine_id", r.Offer.MachineID, "host_id", r.Offer.HostID, "geo", r.Offer.Geolocation,
 		"dph", formatUSD(r.Offer.Hourly.USD()), "download_s", r.Breakdown.DownloadSeconds,
 		"download_usd", formatUSD(r.Breakdown.DownloadUSD.USD()), "session_usd", formatUSD(r.Breakdown.SessionUSD.USD()),
 		"cache", string(mc.reason),
@@ -228,7 +230,7 @@ func dispatchGet(ctx context.Context, c *Controller, e effGet) {
 	}
 	c.postEvent(Event{
 		Kind: EvProviderObserved, Gen: e.gen,
-		Status:  inst.Status,
+		Status: inst.Status, StatusMsg: inst.StatusMsg,
 		SSHHost: inst.SSHHost, SSHPort: inst.SSHPort,
 	})
 }
@@ -307,11 +309,10 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 	c.postEvent(Event{Kind: EvHealthOK, Gen: e.gen})
 }
 
-// nextCreateAllowedAt is saga step 7's backoff: n trailing create-* ops
-// since the last one that reached "ready"; the result is the zero time
-// when there is nothing to back off from.
+// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused and cancelled ones, and caps it at 1 min after a machine deny.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
+	var latest string
 	var lastFinish time.Time
 	for i := len(ops) - 1; i >= 0; i-- {
 		op := ops[i]
@@ -321,8 +322,11 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		if op.Outcome == "ready" {
 			break
 		}
-		if op.Outcome == "refused" {
+		if op.Outcome == "refused" || op.Outcome == "cancelled" {
 			continue
+		}
+		if n == 0 {
+			latest = op.Outcome
 		}
 		n++
 		if op.FinishedAt != nil && op.FinishedAt.After(lastFinish) {
@@ -333,6 +337,10 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		return time.Time{}
 	}
 	backoff := time.Minute * time.Duration(int64(1)<<uint(n-1))
+	// These outcomes denylisted their machine, so the next attempt goes elsewhere.
+	if slices.Contains([]string{"deadline", "host_error", "boot_timeout"}, latest) {
+		backoff = time.Minute
+	}
 	if backoff > 30*time.Minute {
 		backoff = 30 * time.Minute
 	}

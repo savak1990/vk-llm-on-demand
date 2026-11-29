@@ -232,6 +232,7 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 		Offers []struct {
 			ID           int64   `json:"id"`
 			MachineID    int64   `json:"machine_id"`
+			HostID       int64   `json:"host_id"`
 			GPUName      string  `json:"gpu_name"`
 			Geolocation  string  `json:"geolocation"`
 			NumGPUs      int     `json:"num_gpus"`
@@ -258,7 +259,7 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 	out := make([]provider.Offer, 0, len(decoded.Offers))
 	for _, o := range decoded.Offers {
 		out = append(out, provider.Offer{
-			ID: o.ID, MachineID: o.MachineID, GPUName: o.GPUName, Geolocation: o.Geolocation, NumGPUs: o.NumGPUs,
+			ID: o.ID, MachineID: o.MachineID, HostID: o.HostID, GPUName: o.GPUName, Geolocation: o.Geolocation, NumGPUs: o.NumGPUs,
 			Hourly: provider.FromUSD(o.DphTotal), DphBase: provider.FromUSD(o.DphBase),
 			DownloadPerGB: provider.FromUSD(o.InetDownCost), UploadPerGB: provider.FromUSD(o.InetUpCost), StoragePerGBMonth: provider.FromUSD(o.StorageCost),
 			DiskSpaceGB: o.DiskSpace,

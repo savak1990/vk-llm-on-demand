@@ -4,8 +4,8 @@ package provider
 import "testing"
 
 func TestAdmitTable(t *testing.T) {
-	f := OfferFilter{MaxHourly: 800000, MaxDownloadPerGB: 100000, MaxStoragePerGBMonth: 1000000, MinDiskGB: 60, ExcludeMachineIDs: []int64{99}}
-	atCaps := Offer{ID: 1, MachineID: 10, Hourly: 800000, DownloadPerGB: 100000, StoragePerGBMonth: 1000000, DiskSpaceGB: 60}
+	f := OfferFilter{MaxHourly: 800000, MaxDownloadPerGB: 100000, MaxStoragePerGBMonth: 1000000, MinDiskGB: 60, ExcludeMachineIDs: []int64{99}, ExcludeHostIDs: []int64{388199}}
+	atCaps := Offer{ID: 1, MachineID: 10, HostID: 7, Hourly: 800000, DownloadPerGB: 100000, StoragePerGBMonth: 1000000, DiskSpaceGB: 60}
 	cases := []struct {
 		name string
 		mut  func(*Offer)
@@ -17,6 +17,7 @@ func TestAdmitTable(t *testing.T) {
 		{"storage above cap", func(o *Offer) { o.StoragePerGBMonth++ }, false},
 		{"disk below minimum", func(o *Offer) { o.DiskSpaceGB = 59.9 }, false},
 		{"denylisted machine", func(o *Offer) { o.MachineID = 99 }, false},
+		{"blocked host", func(o *Offer) { o.HostID = 388199 }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -58,5 +59,14 @@ func TestFilterKeepsInputOrder(t *testing.T) {
 	got := Filter(offers, f)
 	if len(got) != 2 || got[0].ID != 3 || got[1].ID != 2 {
 		t.Fatalf("Filter = %+v, want ids [3 2] in input order", got)
+	}
+}
+
+func TestAdmitExcludesCountries(t *testing.T) {
+	f := OfferFilter{MaxHourly: 800000, ExcludeCountries: []string{"CN"}}
+	for geo, want := range map[string]bool{"China, CN": false, "Guangxi Zhuangzu, CN": false, "CN": false, "Japan, JP": true, "": true} {
+		if got := Admit(Offer{Geolocation: geo, Hourly: 500000}, f); got != want {
+			t.Fatalf("Admit(%q) = %v, want %v", geo, got, want)
+		}
 	}
 }

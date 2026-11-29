@@ -167,7 +167,7 @@ func (c *Controller) reconcileCompareInstances(ctx context.Context, doc store.Do
 			c.terminalSeen++
 			if c.terminalSeen >= 2 {
 				c.terminalSeen = 0
-				c.postEvent(Event{Kind: EvProviderObserved, Gen: doc.Generation, Status: active.Status})
+				c.postEvent(Event{Kind: EvProviderObserved, Gen: doc.Generation, Status: active.Status, StatusMsg: active.StatusMsg})
 			}
 		}
 	default:

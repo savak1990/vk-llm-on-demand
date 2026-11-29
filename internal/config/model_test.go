@@ -46,6 +46,13 @@ func TestLoadControllerDefaultProfileAndAllowList(t *testing.T) {
 	if len(c.Selection.GPUAllowList) != 12 {
 		t.Fatalf("default allow-list has %d names", len(c.Selection.GPUAllowList))
 	}
+	if c.BootTimeout != 4*time.Minute || len(c.Selection.ExcludeCountries) != 1 || c.Selection.ExcludeCountries[0] != "CN" {
+		t.Fatalf("boot timeout %v, exclude countries %q", c.BootTimeout, c.Selection.ExcludeCountries)
+	}
+	t.Setenv("VKLLM_SELECTION_EXCLUDE_COUNTRIES", "CN, RU")
+	if c, err := LoadController(); err != nil || len(c.Selection.ExcludeCountries) != 2 || c.Selection.ExcludeCountries[1] != "RU" {
+		t.Fatalf("exclude countries %q, %v", c.Selection.ExcludeCountries, err)
+	}
 }
 
 func TestLoadControllerRejectsBadModelConfig(t *testing.T) {
@@ -62,6 +69,10 @@ func TestLoadControllerRejectsBadModelConfig(t *testing.T) {
 		{"VKLLM_MODEL_PROFILES", `[{"slots":1,"contextPerSlot":1024,"kvCacheType":"f16"}] junk`},
 		{"VKLLM_SELECTION_MAX_DOWNLOAD", "11m"},
 		{"VKLLM_SELECTION_VRAM_MARGIN_MIB", "-1"},
+		{"VKLLM_LIFECYCLE_BOOT_TIMEOUT", "15m"},
+		{"VKLLM_LIFECYCLE_BOOT_TIMEOUT", "30s"},
+		{"VKLLM_SELECTION_EXCLUDE_COUNTRIES", "cn"},
+		{"VKLLM_SELECTION_EXCLUDE_COUNTRIES", "CHN"},
 	} {
 		t.Run(c.key+"="+c.val, func(t *testing.T) {
 			clearControllerEnv(t)

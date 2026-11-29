@@ -98,7 +98,7 @@ func openRental(d *store.Document, in rentalInput) rentalChange {
 	o := d.Instance.Offer
 	r := store.Rental{
 		Gen: d.Generation, Origin: origin, StartedAt: start,
-		MachineID: o.MachineID, Geo: o.Geo, GPU: o.GPU, DPH: o.DPH, InetDownMbps: o.InetDown,
+		MachineID: o.MachineID, HostID: o.HostID, Geo: o.Geo, GPU: o.GPU, DPH: o.DPH, InetDownMbps: o.InetDown,
 		Cache: d.Instance.Cache, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
 	}
 	if d.Instance.Profile != nil {
