@@ -63,7 +63,7 @@ cache types, and a cache of more than one model.
 | `config.model.maxContext` | `VKLLM_MODEL_MAX_CONTEXT` | required | `1048576` |
 | `config.model.vram.kvBytesPerTokenF16` | `VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16` | required | `32768` (estimate) |
 | `config.model.vram.perSlotMiB` | `VKLLM_MODEL_VRAM_PER_SLOT_MIB` | `0` | `160` (estimate) |
-| `config.model.vram.overheadMiB` | `VKLLM_MODEL_VRAM_OVERHEAD_MIB` | `1536` | `1536` |
+| `config.model.vram.overheadMiB` | `VKLLM_MODEL_VRAM_OVERHEAD_MIB` | `1536` | `3072` (measured 2026-11-29) |
 | `config.model.profiles` | `VKLLM_MODEL_PROFILES` (JSON) | one profile `{2, 131072, q8_0, any}` | see below |
 | `config.selection.gpuAllowList` | `VKLLM_SELECTION_GPU_ALLOW_LIST` (comma list) | see below | default |
 | `config.selection.vramMarginMiB` | `VKLLM_SELECTION_VRAM_MARGIN_MIB` | `2048` | default |
@@ -112,14 +112,14 @@ factor: f16 = 1, q8_0 = 34/64, q4_0 = 18/64
 (`internal/modelsize`). The formula is a pure function in
 `internal/offercost`.
 
-Lab values (estimates; Vast reports `gpu_ram` 49140 MiB for RTX 6000 Ada,
-48935 for RTX PRO 5000 48 GB, 73415 for RTX PRO 5000 72 GB, 81920 for
-A100 PCIE):
+Lab values with `overheadMiB` 3072 (calibrated on 2026-11-29; Vast reports
+`gpu_ram` 40960 MiB for A100 40 GB, 49140 for RTX 6000 Ada, 48935 for RTX PRO
+5000 48 GB, 73415 for RTX PRO 5000 72 GB, 81920 for A100 80 GB):
 
 | Profile | needMiB | Cards that fit |
 |---|---|---|
-| 2 × 262144 q8_0 | 39140 | all of the above |
-| 2 × 131072 q8_0 | 34788 | all of the above |
+| 2 × 262144 q8_0 | 40676 | all of the above |
+| 2 × 131072 q8_0 | 36324 | all of the above |
 
 ### Search (`dispatchSearch`)
 
@@ -410,3 +410,19 @@ as the spec already said: `GB10`, `CMP 170HX`, `RTX 4090`, `RTX A6000`,
 `A40`. Other names seen that were never on the list, also left out on
 purpose: `B200`, `B300`, `GB200`, `GB300`, `H200`, `H200 NVL`, `Q RTX
 8000`, `RTX 5880Ada`, `RTX 6000D`.
+
+**2026-11-29, AC8, prod (v0.5.0).** The first starts rented host 388199
+(machines 146261 and 157380, New York, A100 SXM4 40 GB); the container never
+started (`failed to inject CDI devices: unresolvable CDI devices`), and a
+China host (machine 157742) needed 14.5 min to pull the worker image and
+hit the startup deadline. Both cases led to the host blacklist, fail-fast,
+the 4-minute boot timeout and the China exclusion (#93, v0.5.1). Generation
+31 then reached Ready on an A100 PCIE 40 GB (machine 150913, California,
+$0.611/h) with profile `2 × 262144 q8_0`: boot 60 s, download 74 s at
+502 MB/s, load 73 s, total 3 min 22 s; 37.5 tokens/s; $0.42 for the rental.
+`nvidia-smi` reported 38483 MiB used of 40960 against an estimate of 37092
+MiB (needMiB 39140): the estimate was 1391 MiB low, inside the 2048 MiB
+margin, so `overheadMiB` moves from 1536 to 3072 in `gitops/values.yaml`
+(estimate 38628 MiB). The buffer sizes were not recorded: the worker wrote
+`server_healthy` before the VRAM and buffer lines and the controller stops
+reading at `server_healthy`; the worker now writes those lines first.

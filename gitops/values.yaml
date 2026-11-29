@@ -35,7 +35,7 @@ model:
   vram:
     kvBytesPerTokenF16: 32768
     perSlotMiB: 160
-    overheadMiB: 1536
+    overheadMiB: 3072
   profiles:
     - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
     - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
