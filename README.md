@@ -9,7 +9,7 @@ you stop it. A chat client can also start the GPU itself — see
 service in an existing cluster.
 
 ```bash
-vk-llm start      # rent one RTX 6000 Ada GPU on Vast.ai, load the model, wait for READY
+vk-llm start      # rent the cheapest fitting GPU on Vast.ai, load the model, wait for READY
 opencode          # or any client with base URL https://llm.<fqdn>/v1
 vk-llm stop       # release the GPU now (otherwise: 30 min after the last inference)
 vk-llm stop-all   # stop the GPU and delete every cache volume
@@ -354,26 +354,27 @@ schedule — the workflow does not reset it.
 
 ## Concurrent sessions and VRAM
 
-`config.model.contextSize` is the context per session, not a total: the
-worker reserves `contextSize * config.model.parallel` tokens of KV cache, so
-raising `parallel` to run more sessions at once costs more VRAM even with
-`contextSize` unchanged.
+You do not choose a GPU. `config.model.profiles` is an ordered list of
+runtime profiles (`slots`, `contextPerSlot`, `kvCacheType`, optional
+`cache: any|hit|cacheable`). On every start the controller computes the VRAM
+each profile needs and rents the cheapest offer of the first profile that
+fits a card on `config.selection.gpuAllowList`, under the hourly cap.
 
-VRAM is roughly the model file plus the KV cache plus about 1.5 GB of
-buffers. These are estimates, not measured numbers — confirm on your own
-GPU before relying on them. For the lab's `Inkling 2 Mini` Q8_0 model
-(27.8 GB), an `f16` KV cache costs about 4 GB per 131072 tokens of total
-reserved context; `config.model.kCacheType` and `config.model.vCacheType`
-shrink that: `q8_0` is about 53% of the `f16` size, `q4_0` about 28%. Four
-sessions of 131072 tokens each (`contextSize: 131072`, `parallel: 4`) with
-`q8_0` comes to roughly 27.8 + 9 + 1.5 ≈ 38 GB on a 48 GB GPU. The K cache
-is more sensitive to quantization than the V
-cache: `kCacheType: q4_0` hurts quality the most of the three settings; if
-you need to go below `q8_0`, quantize `vCacheType` first.
+`contextPerSlot` is the context per session, not a total: the worker
+reserves `contextPerSlot * slots` tokens of KV cache. The need is
+the model file + `config.model.vram.kvBytesPerTokenF16` × the KV type factor
+(f16 1, q8_0 34/64, q4_0 18/64) × context × slots + `perSlotMiB` × slots +
+`overheadMiB` + `config.selection.vramMarginMiB`. The lab's constants for
+`Inkling 2 Mini` Q8_0 (27.8 GB) are estimates: `2 × 262144` needs about
+39 GB and `2 × 131072` about 35 GB, so both fit a 48 GB card. Every rental
+records the estimate next to the VRAM it really used (`vk-llm rentals`); use
+that to correct the constants. A load that runs out of memory raises that
+profile's VRAM floor for 24 h, so the next start takes a bigger card or the
+next profile.
 
-In an OpenAI-compatible client, set the context limit (OpenCode's
-`limit.context`) to `config.model.contextSize`, the per-session value, not
-the total.
+`vk-llm status` shows the running profile. In an OpenAI-compatible client,
+set the context limit (OpenCode's `limit.context`) to the smallest
+`contextPerSlot` in the list, the per-session value, not the total.
 
 ## OpenCode
 
@@ -405,7 +406,7 @@ Then, in `~/.config/opencode/opencode.jsonc`:
       },
       "models": {
         "inkling-2-mini": {
-          "name": "Inkling 2 Mini (RTX 6000 Ada)",
+          "name": "Inkling 2 Mini",
           "limit": { "context": 131072, "output": 16384 },
           "variants": [
             { "id": "low",    "body": { "reasoning_effort": "low" } },
@@ -428,7 +429,8 @@ Notes:
 - `"model"` must be set, or OpenCode uses its free hosted model.
 - The model id must match the gateway alias (`config.model.alias`), or the
   gateway returns `404 model_not_found`.
-- `limit.context` must match `config.model.contextSize` (per session, see
+- `limit.context` must not exceed the smallest `contextPerSlot` in
+  `config.model.profiles` (per session, see
   ["Concurrent sessions and VRAM"](#concurrent-sessions-and-vram)), or
   OpenCode's own truncation disagrees with the worker's.
 - This model's template accepts `reasoning_effort` `low`, `medium`,

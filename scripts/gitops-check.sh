@@ -48,6 +48,8 @@ cm='select(.kind == "ConfigMap" and .metadata.name == "gpu-on-demand") | .data'
   echo "gitops-check: gateway must render maxTokensCap 16384 and rateLimitPerKeyRPM 100 for Open WebUI" >&2
   exit 1
 }
+prod_profiles=$(yq "$cm | .VKLLM_MODEL_PROFILES" "$tmp/inner.yaml")
+[ "$(yq -p json 'length' <<<"$prod_profiles")" = "2" ] || { echo "gitops-check: production VKLLM_MODEL_PROFILES is not the 2 lab profiles: $prod_profiles" >&2; exit 1; }
 
 appns="$(yq 'select(.kind == "Application") | .metadata.namespace' "$tmp/outer.yaml")"
 [ "$appns" = "llm" ] || {
