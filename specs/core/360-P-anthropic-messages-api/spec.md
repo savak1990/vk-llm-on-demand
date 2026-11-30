@@ -89,9 +89,9 @@ llama-server ignores `adaptive`, so no thinking field is changed.
 
 ### Errors
 
-Every error on `/v1/messages*`, and on any request with an
-`anthropic-version` header, uses the Anthropic shape, middleware errors
-included:
+Every error on `/v1/messages*`, and on any other request with an
+`anthropic-version` header except `/v1/chat/completions`, uses the
+Anthropic shape, middleware errors included:
 
 ```json
 {"type":"error","error":{"type":"<type>","message":"<message>"}}

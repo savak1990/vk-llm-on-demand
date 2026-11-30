@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/savak1990/vk-llm-on-demand/internal/controller"
+	"github.com/savak1990/vk-llm-on-demand/internal/obs"
 	"github.com/savak1990/vk-llm-on-demand/internal/progress"
 )
 
@@ -118,10 +119,11 @@ func startFailed(s controller.Snapshot) bool {
 	return false
 }
 
-func (g *Gateway) holdStart(w http.ResponseWriter) string {
+func (g *Gateway) holdStart(w http.ResponseWriter, r *http.Request) string {
 	if rec := recorderOf(w); rec.anthropic {
 		rec.thinkingOpen = true
-		return anthropicHoldStart(g.deps.Config.ModelAlias, visibleStatusLine+"\n\n")
+		id := "msg_vkllm_" + obs.RequestIDFromContext(r.Context())
+		return anthropicHoldStart(id, g.deps.Config.ModelAlias, visibleStatusLine+"\n\n")
 	}
 	return visibleStatusChunk(g.deps.Config.ModelAlias, g.deps.Clock.Now())
 }
@@ -183,7 +185,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		g.metrics.coldStartOutcomesTotal.WithLabelValues("client_gone").Inc()
 	}
 	send := func(s string) bool {
-		if _, err := io.WriteString(w, s); err != nil || rc.Flush() != nil {
+		if _, err := io.WriteString(w, s); err != nil || rc.Flush() != nil { // #nosec G705 -- SSE events from json.Marshal, not HTML
 			gone()
 			return false
 		}
@@ -195,7 +197,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		g.writeHeldTail(w, rc, code, msg)
 	}
 
-	if !send(g.holdStart(w)) {
+	if !send(g.holdStart(w, r)) {
 		return
 	}
 

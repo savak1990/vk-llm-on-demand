@@ -86,6 +86,21 @@ func TestOpenAIErrorShapeUnchanged(t *testing.T) {
 	}
 }
 
+// A chat request carrying anthropic-version (as some Anthropic-compatible
+// clients do) must still get the OpenAI error shape, not the Anthropic one.
+func TestChatRequestWithAnthropicVersionStaysOpenAI(t *testing.T) {
+	g := newTestGateway(t)
+	req := chatReq(`{}`)
+	req.Header.Del("Authorization")
+	req.Header.Set("anthropic-version", "2023-06-01")
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, req)
+	var e errorBody
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || e.Error.Code != "invalid_api_key" {
+		t.Fatalf("OpenAI shape lost: %s", rec.Body)
+	}
+}
+
 func TestBackendUnavailableAnthropicText(t *testing.T) {
 	rec := httptest.NewRecorder()
 	w := &statusRecorder{ResponseWriter: rec, status: 200, anthropic: true}
@@ -427,7 +442,7 @@ func TestHeldShift(t *testing.T) {
 	if !strings.Contains(s, `"index":2`) || !strings.Contains(s, `"index":3`) || !strings.Contains(s, "event: message_stop") {
 		t.Fatalf("missing events:\n%s", s)
 	}
-	prefix := anthropicHoldStart("m", "x") + anthropicThinkingStop()
+	prefix := anthropicHoldStart("msg_vkllm_test", "m", "x") + anthropicThinkingStop()
 	parseAnthropicStream(t, prefix+s)
 	if bytes.Count(out, []byte("event: content_block_delta")) != 13 { // 12 in the fixture + 1 tool delta
 		t.Fatalf("delta count %d", bytes.Count(out, []byte("event: content_block_delta")))
@@ -467,11 +482,17 @@ func TestMessagesHeldStreamThenAnswer(t *testing.T) {
 	fc := heldController(func(*http.Request) (*http.Response, error) {
 		return sseResponse(io.NopCloser(strings.NewReader(fixture))), nil
 	}, append(allocating(10), readySnap)...)
-	h := startHoldWith(t, fc, messagesReq(heldMessages))
+	req := messagesReq(heldMessages)
+	reqID := strings.Repeat("ab", 16)
+	req.Header.Set("X-Request-Id", reqID)
+	h := startHoldWith(t, fc, req)
 	body := h.run(t, 60*time.Second)
 	evs := parseAnthropicStream(t, body)
 	if evs[1].name != "content_block_start" || evs[2].data["delta"].(map[string]any)["text"] != visibleStatusLineText {
 		t.Fatalf("status block wrong:\n%s", body)
+	}
+	if id := evs[0].data["message"].(map[string]any)["id"]; id != "msg_vkllm_"+reqID {
+		t.Fatalf("message id = %v, want msg_vkllm_%s", id, reqID)
 	}
 	if !strings.Contains(body, `"thinking":"vk-llm › Looking for a GPU offer`) || !strings.Contains(body, "event: ping") {
 		t.Fatalf("progress or ping missing:\n%s", body)
@@ -491,6 +512,34 @@ func TestMessagesHeldStartFailure(t *testing.T) {
 	last := evs[len(evs)-1]
 	if last.name != "error" || evs[len(evs)-2].name != "content_block_stop" || !strings.Contains(body, unavailableMessage("no_offer")) {
 		t.Fatalf("tail wrong:\n%s", body)
+	}
+	delta := evs[len(evs)-3]
+	if delta.name != "content_block_delta" || delta.data["delta"].(map[string]any)["type"] != "thinking_delta" ||
+		!strings.Contains(delta.data["delta"].(map[string]any)["thinking"].(string), unavailableMessage("no_offer")) {
+		t.Fatalf("thinking delta wrong:\n%s", body)
+	}
+}
+
+func TestMessagesHeldMaxWait(t *testing.T) {
+	never := fakeRoundTripper(func(*http.Request) (*http.Response, error) { t.Fatal("worker called"); return nil, nil })
+	fc := heldController(never, allocating(1)...)
+	h := startHoldWith(t, fc, messagesReq(heldMessages))
+	body := h.run(t, 700*time.Second)
+	evs := parseAnthropicStream(t, body)
+	if len(evs) < 3 {
+		t.Fatalf("too few events:\n%s", body)
+	}
+	delta, stop, errEv := evs[len(evs)-3], evs[len(evs)-2], evs[len(evs)-1]
+	const wantMsg = "The GPU is still starting"
+	if delta.name != "content_block_delta" || delta.data["delta"].(map[string]any)["type"] != "thinking_delta" ||
+		!strings.Contains(delta.data["delta"].(map[string]any)["thinking"].(string), wantMsg) {
+		t.Fatalf("thinking delta wrong:\n%s", body)
+	}
+	if stop.name != "content_block_stop" || stop.data["index"] != float64(1) {
+		t.Fatalf("content_block_stop wrong:\n%s", body)
+	}
+	if errEv.name != "error" || !strings.Contains(errEv.data["error"].(map[string]any)["message"].(string), wantMsg) {
+		t.Fatalf("error event wrong:\n%s", body)
 	}
 }
 

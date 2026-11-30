@@ -486,5 +486,6 @@ for one project only). This moves every Claude Code session to the alias:
 ```
 
 In on-demand mode, the first prompt on a stopped GPU shows
-"⏳ Starting the GPU…" and holds for 3–6 minutes; the progress is in the
-thinking block (`ctrl+o`). Token counting never starts a GPU.
+"⏳ Starting the GPU (3–6 min). Progress is in the thinking block." and holds
+for 3–6 minutes; the progress is in the thinking block (`ctrl+o`). Token
+counting never starts a GPU.

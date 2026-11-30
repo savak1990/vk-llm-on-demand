@@ -11,7 +11,10 @@ import (
 )
 
 func isAnthropic(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/v1/messages") || r.Header.Get("anthropic-version") != ""
+	if strings.HasPrefix(r.URL.Path, "/v1/messages") {
+		return true
+	}
+	return r.Header.Get("anthropic-version") != "" && r.URL.Path != "/v1/chat/completions"
 }
 
 func anthropicErrorType(status int) string {
@@ -119,9 +122,9 @@ func blockStop(index int) string {
 }
 
 // anthropicHoldStart opens a held stream: block 0 is the visible status text, block 1 stays open for progress.
-func anthropicHoldStart(alias, text string) string {
+func anthropicHoldStart(id, alias, text string) string {
 	return sseEvent("message_start", map[string]any{"type": "message_start", "message": map[string]any{
-		"id": "msg_vkllm_progress", "type": "message", "role": "assistant", "content": []any{}, "model": alias,
+		"id": id, "type": "message", "role": "assistant", "content": []any{}, "model": alias,
 		"stop_reason": nil, "stop_sequence": nil, "usage": map[string]int{"input_tokens": 0, "output_tokens": 0},
 	}}) +
 		blockStart(0, map[string]string{"type": "text", "text": ""}) +
