@@ -94,6 +94,7 @@ Front matter (`id`, `status`, `updated`, `depends_on`, `adrs`), then:
 | [330](core/330-P-interruptible-bid-rentals/spec.md) | Opt-in interruptible (bid) rentals: `min_bid` plus margin, on-demand fallback, interruption destroys and the next request restarts | 020, 050, 100, 180, 210, 220, 310 |
 | [340](core/340-P-prewarm-on-client-open/spec.md) | Start the GPU when a client opens (Open WebUI user header, OpenCode plugin), before the first prompt (research, no agreed design) | 060, 180, 220, 230 |
 | [350](core/350-D-model-derived-gpu-selection/spec.md) | GPU requirements derived from the model and an ordered list of runtime profiles: VRAM floor, GPU allow-list, download limit, pair denylist | 020, 050, 070, 100, 180, 210, 300, 310 |
+| [360](core/360-P-anthropic-messages-api/spec.md) | Anthropic Messages API on `/v1` for Claude Code: `/v1/messages`, `count_tokens`, Anthropic errors, held stream in Anthropic events | 060, 090, 220 |
 
 ## Order of work
 
