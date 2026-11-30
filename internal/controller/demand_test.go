@@ -147,6 +147,23 @@ func TestDemandWhileDrainingRefuses(t *testing.T) {
 	}
 }
 
+func TestDemandWhileDestroyingRevives(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Destroying, 3
+	putDoc(t, c, func(d *store.Document) {
+		d.Generation = 3
+		d.Desired = store.DesiredStopped
+		d.Instance = &store.Instance{State: Destroying.String(), Label: "vkllm:iid:3", ProviderID: "9"}
+	})
+	if _, err := c.Demand(context.Background(), "k1", c.deps.Clock.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("Demand: %v", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredRunning {
+		t.Fatalf("Desired = %s, want RUNNING so the next GPU starts after the destroy", doc.Desired)
+	}
+}
+
 func TestRestartRearmsDemandDeadline(t *testing.T) {
 	c, prov := newOnDemandController(t)
 	prov.AddInstance(provider.Instance{ID: 9, Label: "vkllm:iid:3"})

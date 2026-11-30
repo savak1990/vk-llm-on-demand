@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const rentalsJSON = `{"rentals":[
@@ -72,5 +73,13 @@ func TestRentalsEmpty(t *testing.T) {
 	renderRentals(&buf, nil)
 	if buf.String() != "No rentals recorded yet.\n" {
 		t.Fatalf("got %q", buf.String())
+	}
+}
+
+func TestRenderRentalsShowsBid(t *testing.T) {
+	var b strings.Builder
+	renderRentals(&b, []rentalDoc{{Gen: 1, StartedAt: time.Unix(0, 0), Outcome: "interrupted", DPH: 0.48, RentalType: "interruptible", BidPrice: 0.44}})
+	if !strings.Contains(b.String(), "bid 0.44") || !strings.Contains(b.String(), "interrupted") {
+		t.Fatalf("output:\n%s", b.String())
 	}
 }

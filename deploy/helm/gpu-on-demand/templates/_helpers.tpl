@@ -86,6 +86,8 @@ VKLLM_PROVIDER_FILTER_MIN_INET_DOWN_MBPS: {{ .Values.config.provider.filter.minI
 VKLLM_PROVIDER_FILTER_MIN_DISK_BW_MBPS: {{ .Values.config.provider.filter.minDiskBwMBps | quote }}
 VKLLM_PROVIDER_FILTER_MIN_CUDA_VERSION: {{ .Values.config.provider.filter.minCudaVersion | quote }}
 VKLLM_PROVIDER_FILTER_GEOLOCATION: {{ .Values.config.provider.filter.geolocation | quote }}
+VKLLM_PROVIDER_RENTAL_TYPE: {{ .Values.config.provider.rental.type | quote }}
+VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT: {{ .Values.config.provider.rental.bidMarginPercent | int64 | quote }}
 VKLLM_LIFECYCLE_PROVISIONING_MODE: {{ .Values.config.lifecycle.provisioningMode | quote }}
 VKLLM_LIFECYCLE_IDLE_SHUTDOWN_ENABLED: {{ .Values.config.lifecycle.idleShutdown.enabled | quote }}
 VKLLM_LIFECYCLE_IDLE_SHUTDOWN_TIMEOUT: {{ .Values.config.lifecycle.idleShutdown.timeout | quote }}

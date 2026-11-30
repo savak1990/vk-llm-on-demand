@@ -91,7 +91,7 @@ Front matter (`id`, `status`, `updated`, `depends_on`, `adrs`), then:
 | [300](core/300-D-concurrent-sessions-kv-cache/spec.md) | Concurrent sessions: KV cache type (f16/q8_0/q4_0) and context per session | 070, 080, 130 |
 | [310](core/310-D-cold-start-recording/spec.md) | Cold-start recording: rental history in the state document, real stage durations, `vk-llm rentals` | 040, 050, 090, 210 |
 | [320](core/320-D-vast-volume-spike/spec.md) | Spike: Vast.ai volumes as a model cache (survive destroy, billing, delete, label) | 020, 070 |
-| [330](core/330-P-interruptible-bid-rentals/spec.md) | Opt-in interruptible (bid) rentals: `min_bid` plus margin, on-demand fallback, interruption destroys and the next request restarts | 020, 050, 100, 180, 210, 220, 310 |
+| [330](core/330-P-interruptible-bid-rentals/spec.md) | Interruptible (bid) rental mode: bid search, `min_bid` plus margin, outbid retries the next offer, a request during a destroy waits for the next GPU | 020, 050, 100, 180, 210, 220, 310, 350 |
 | [340](core/340-P-prewarm-on-client-open/spec.md) | Start the GPU when a client opens (Open WebUI user header, OpenCode plugin), before the first prompt (research, no agreed design) | 060, 180, 220, 230 |
 | [350](core/350-D-model-derived-gpu-selection/spec.md) | GPU requirements derived from the model and an ordered list of runtime profiles: VRAM floor, GPU allow-list, download limit, pair denylist | 020, 050, 070, 100, 180, 210, 300, 310 |
 

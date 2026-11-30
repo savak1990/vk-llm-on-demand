@@ -1,9 +1,12 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 )
 
 // Admit is T18: it only ever raises inFlight in memory — never a CAS —
@@ -161,6 +164,25 @@ func (c *Controller) suspectProbe(gen int64, conn interface {
 		return
 	}
 	if misses == 2 {
-		c.postEvent(Event{Kind: EvWorkerFailed, Gen: gen, Err: errors.New("controller: worker suspect probe failed twice")})
+		ev := Event{Kind: EvWorkerFailed, Gen: gen, Err: errors.New("controller: worker suspect probe failed twice")}
+		if interruptible(c.deps.Config) {
+			ev.Status = c.lossStatus(ctx)
+		}
+		c.postEvent(ev)
 	}
+}
+
+// lossStatus asks the provider once why a bid worker went silent; any error counts as a plain loss.
+func (c *Controller) lossStatus(ctx context.Context) provider.InstanceStatus {
+	id, ok := c.currentProviderID(ctx)
+	if !ok {
+		return provider.StatusOther
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	inst, err := c.deps.Provider.GetInstance(ctx, id)
+	if err != nil {
+		return provider.StatusOther
+	}
+	return inst.Status
 }

@@ -110,7 +110,10 @@ func (g *Gateway) putStatus(now time.Time, s controller.Snapshot) {
 
 func startFailed(s controller.Snapshot) bool {
 	switch s.Public {
-	case "FAILED", "DELETING", "DRAINING":
+	case "FAILED", "DELETING":
+		// A request that arrived during the destroy set desired RUNNING; the next GPU follows.
+		return s.Desired != "RUNNING"
+	case "DRAINING":
 		return true
 	case "STOPPED":
 		return s.Desired != "RUNNING"
@@ -213,11 +216,15 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		if s.Generation != 0 && s.Generation != gen {
 			tr, gen = progress.Tracker{}, s.Generation
 		}
-		for _, l := range tr.Lines(progressState(s)) {
-			if !send(progressChunk(alias, l, now)) {
-				return
+		// A failed hold (desired not RUNNING) gets no milestone lines:
+		// the replace line implies a retry that isn't coming.
+		if !startFailed(s) {
+			for _, l := range tr.Lines(progressState(s)) {
+				if !send(progressChunk(alias, l, now)) {
+					return
+				}
+				lastLine = now
 			}
-			lastLine = now
 		}
 		switch {
 		case s.Ready:

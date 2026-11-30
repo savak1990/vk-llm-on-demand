@@ -238,6 +238,7 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 			NumGPUs      int     `json:"num_gpus"`
 			DphTotal     float64 `json:"dph_total"`
 			DphBase      float64 `json:"dph_base"`
+			MinBid       float64 `json:"min_bid"`
 			InetDownCost float64 `json:"inet_down_cost"`
 			InetUpCost   float64 `json:"inet_up_cost"`
 			StorageCost  float64 `json:"storage_cost"`
@@ -260,7 +261,7 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 	for _, o := range decoded.Offers {
 		out = append(out, provider.Offer{
 			ID: o.ID, MachineID: o.MachineID, HostID: o.HostID, GPUName: o.GPUName, Geolocation: o.Geolocation, NumGPUs: o.NumGPUs,
-			Hourly: provider.FromUSD(o.DphTotal), DphBase: provider.FromUSD(o.DphBase),
+			Hourly: provider.FromUSD(o.DphTotal), DphBase: provider.FromUSD(o.DphBase), MinBid: provider.FromUSD(o.MinBid),
 			DownloadPerGB: provider.FromUSD(o.InetDownCost), UploadPerGB: provider.FromUSD(o.InetUpCost), StoragePerGBMonth: provider.FromUSD(o.StorageCost),
 			DiskSpaceGB: o.DiskSpace,
 			Reliability: o.Reliability, InetDownMbps: o.InetDown, DiskBwMBps: o.DiskBw, CUDAMaxGood: o.CudaMaxGood,
@@ -281,12 +282,13 @@ type instanceDTO struct {
 	SSHPort      int                 `json:"ssh_port"`
 	DphTotal     float64             `json:"dph_total"`
 	StartDate    float64             `json:"start_date"`
+	IsBid        bool                `json:"is_bid"`
 }
 
 func (d instanceDTO) toInstance() provider.Instance {
 	return provider.Instance{
 		ID: d.ID, Label: d.Label, StatusMsg: d.StatusMsg,
-		Status: provider.MapStatus(d.ActualStatus), RawStatus: d.ActualStatus,
+		Status: provider.MapStatus(d.ActualStatus, d.IsBid), RawStatus: d.ActualStatus, IsBid: d.IsBid,
 		MachineID: d.MachineID, PublicIP: d.PublicIP, SSHHost: d.SSHHost, SSHPort: d.SSHPort,
 		Hourly:    provider.FromUSD(d.DphTotal),
 		StartedAt: time.Unix(int64(d.StartDate), 0),
@@ -488,6 +490,11 @@ func (c *Client) CreateInstance(ctx context.Context, r provider.CreateRequest) (
 			vi["name"] = v.Name
 		}
 		payload["volume_info"] = vi
+	}
+	if r.BidPrice > 0 {
+		payload["price"] = r.BidPrice.USD()
+		// Without it Vast returns a stopped instance when the bid cannot be placed.
+		payload["cancel_unavail"] = true
 	}
 	body, _ := json.Marshal(payload)
 	status, respBody, err := c.do(ctx, "create", 60*time.Second, 0, func() (*http.Request, error) {

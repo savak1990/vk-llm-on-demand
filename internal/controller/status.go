@@ -83,6 +83,7 @@ func (c *Controller) Status() Snapshot {
 		snap.ModelBytes = doc.Instance.Offer.Estimate.ModelBytes
 	}
 	snap.Hourly = provider.FromUSD(doc.Instance.Offer.DPH)
+	snap.BidPrice = provider.FromUSD(doc.Instance.Offer.BidPrice)
 	if id, ok := providerIDOf(doc); ok {
 		snap.ProviderID = id
 	}

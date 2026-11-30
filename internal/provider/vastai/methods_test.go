@@ -408,3 +408,37 @@ func TestListInstancesUsesTrailingSlashURL(t *testing.T) {
 		t.Fatalf("ListInstances: %v", err)
 	}
 }
+
+func TestGetOutbidInstance(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"instances":{"id":7,"label":"vkllm:t:1","actual_status":"stopped","intended_status":"running","is_bid":true}}`))
+	}))
+	defer srv.Close()
+	c := fakeclock.New(time.Unix(0, 0))
+	cl, _ := newTestClient(t, srv, c)
+	inst, err := cl.GetInstance(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("GetInstance: %v", err)
+	}
+	if inst.Status != provider.StatusOutbid || !inst.IsBid {
+		t.Fatalf("Status=%v IsBid=%v, want StatusOutbid and true", inst.Status, inst.IsBid)
+	}
+}
+
+func TestSearchDecodesMinBid(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"offers":[{"id":1,"machine_id":100,"dph_total":0.44,"dph_base":0.40,"min_bid":0.40,"disk_space":120,"inet_down":900}]}`))
+	}))
+	defer srv.Close()
+	c := fakeclock.New(time.Unix(0, 0))
+	cl, _ := newTestClient(t, srv, c)
+	offers, err := cl.SearchOffers(context.Background(), provider.OfferFilter{MaxHourly: 800000, MaxDownloadPerGB: 100000, MaxStoragePerGBMonth: 1000000, MinDiskGB: 60})
+	if err != nil {
+		t.Fatalf("SearchOffers: %v", err)
+	}
+	if len(offers) != 1 || offers[0].MinBid != 400000 {
+		t.Fatalf("offers = %+v, want one with MinBid 400000", offers)
+	}
+}

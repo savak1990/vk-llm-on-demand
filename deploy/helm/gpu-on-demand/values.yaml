@@ -27,6 +27,10 @@ config:
       minDiskBwMBps: 500
       minCudaVersion: 12.8
       geolocation: ""
+    # interruptible rents Vast.ai bid instances: cheaper, but the provider can stop them.
+    rental:
+      type: ondemand
+      bidMarginPercent: 10
   lifecycle:
     provisioningMode: explicit
     idleShutdown:

@@ -91,6 +91,22 @@ func TestHostErrorFailsFast(t *testing.T) {
 	}
 }
 
+// A stale OCI-runtime status_msg on a stopped bid instance is an outbid, not a host fault.
+func TestOutbidWithDaemonErrorIsNotAHostFault(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	ev := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusOutbid, StatusMsg: daemonErr}
+	next, doc, err := applyEvent(t, Booting, ev, hostDoc(5, cdiHost, Booting), now)
+	if err != nil || next != Destroying {
+		t.Fatalf("next=%v err=%v", next, err)
+	}
+	if op := findOp(&doc, createOpKey(5)); op == nil || op.Outcome != "outbid" {
+		t.Fatalf("op = %+v, want outbid", op)
+	}
+	if len(doc.HostFaults) != 0 {
+		t.Fatalf("host faults = %+v, want none", doc.HostFaults)
+	}
+}
+
 func refusedEvent(gen int64) Event {
 	return Event{Kind: EvCreateFailed, Gen: gen, Class: provider.Terminal, Err: &provider.Error{Op: "create", Class: provider.Terminal, Status: 400, Err: errors.New("no_such_ask")}}
 }

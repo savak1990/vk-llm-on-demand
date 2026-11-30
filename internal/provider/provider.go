@@ -57,6 +57,11 @@ func (m Money) USD() float64 { return float64(m) / 1e6 }
 
 func FromUSD(x float64) Money { return Money(math.Round(x * 1e6)) }
 
+const (
+	RentalOnDemand      = "ondemand"
+	RentalInterruptible = "interruptible"
+)
+
 type OfferFilter struct {
 	GPUNames             []string
 	NumGPUs              int
@@ -75,6 +80,7 @@ type OfferFilter struct {
 	ExcludeMachineIDs    []int64
 	ExcludeHostIDs       []int64
 	ExcludeCountries     []string
+	RentalType           string // empty means on-demand
 }
 
 type Offer struct {
@@ -83,6 +89,7 @@ type Offer struct {
 	NumGPUs                                                int
 	Hourly                                                 Money // dph_total: GPU plus storage for the search's allocated_storage
 	DphBase, DownloadPerGB, UploadPerGB, StoragePerGBMonth Money
+	MinBid, BidPrice                                       Money // BidPrice is set only by Reprice
 	DiskSpaceGB                                            float64
 	Reliability, InetDownMbps, DiskBwMBps, CUDAMaxGood     float64
 	GPURAMMiB                                              int
@@ -90,14 +97,15 @@ type Offer struct {
 }
 
 type CreateRequest struct {
-	OfferID int64
-	Image   string
-	DiskGB  int
-	RunType string
-	Env     map[string]string
-	Onstart string
-	Label   string
-	Volume  *VolumeAttach
+	OfferID  int64
+	Image    string
+	DiskGB   int
+	RunType  string
+	Env      map[string]string
+	Onstart  string
+	Label    string
+	Volume   *VolumeAttach
+	BidPrice Money
 }
 
 type InstanceStatus int
@@ -108,11 +116,12 @@ const (
 	StatusExited
 	StatusOffline
 	StatusUnknown
+	StatusOutbid
 )
 
 func (s InstanceStatus) Terminal() bool {
 	switch s {
-	case StatusExited, StatusOffline, StatusUnknown:
+	case StatusExited, StatusOffline, StatusUnknown, StatusOutbid:
 		return true
 	default:
 		return false
@@ -121,7 +130,8 @@ func (s InstanceStatus) Terminal() bool {
 
 // MapStatus turns Vast's actual_status string into InstanceStatus; any
 // string not in this table is non-terminal, with the raw value preserved.
-func MapStatus(raw string) InstanceStatus {
+// Only "stopped" on a bid instance is an outbid: a bid instance still loading is a slow host.
+func MapStatus(raw string, isBid bool) InstanceStatus {
 	switch raw {
 	case "running":
 		return StatusRunning
@@ -131,6 +141,11 @@ func MapStatus(raw string) InstanceStatus {
 		return StatusOffline
 	case "unknown":
 		return StatusUnknown
+	case "stopped":
+		if isBid {
+			return StatusOutbid
+		}
+		return StatusOther
 	default:
 		return StatusOther
 	}
@@ -141,6 +156,7 @@ type Instance struct {
 	Label, StatusMsg  string
 	Status            InstanceStatus
 	RawStatus         string
+	IsBid             bool
 	MachineID         int64
 	PublicIP, SSHHost string
 	SSHPort           int

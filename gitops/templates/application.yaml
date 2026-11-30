@@ -35,6 +35,10 @@ spec:
             maxContext: {{ .Values.model.maxContext | int }}
             vram: {{ .Values.model.vram | toJson }}
             profiles: {{ .Values.model.profiles | toJson }}
+          provider:
+            rental:
+              type: {{ .Values.rental.type | quote }}
+              bidMarginPercent: {{ .Values.rental.bidMarginPercent | int }}
           worker:
             image: {{ .Values.worker.image | quote }}
           lifecycle:

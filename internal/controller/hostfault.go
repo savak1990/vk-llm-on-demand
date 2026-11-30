@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
@@ -21,7 +22,8 @@ func hostDaemonError(msg string) bool {
 }
 
 func hostErrorObserved(state State, ev Event) bool {
-	return (state == Creating || state == Booting) && ev.Kind == EvProviderObserved && hostDaemonError(ev.StatusMsg)
+	return (state == Creating || state == Booting) && ev.Kind == EvProviderObserved &&
+		ev.Status != provider.StatusOutbid && hostDaemonError(ev.StatusMsg)
 }
 
 // recordHostOutcome runs where a create op gets its final outcome. Faults

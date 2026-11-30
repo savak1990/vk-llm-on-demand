@@ -1,79 +1,98 @@
-# ADR 0023: Interruptible (bid) rentals as an opt-in rental type
+# ADR 0023: Interruptible (bid) rentals as a rental mode
 
 ## Status
 
-Proposed (2026-11-27). Implemented by [CORE-330](../../specs/core/330-P-interruptible-bid-rentals/spec.md).
-Extends ADR 0018 (the offer cost model ranks the bid price) and ADR 0014
-(a bid offer on the cached machine is a cache hit). ADR 0003 (destroy,
-never stop), ADR 0011 (idle timeout) and ADR 0019 (on-demand start) stay.
+Proposed (2026-11-27, revised 2026-11-29). Implemented by [CORE-330](../../specs/core/330-P-interruptible-bid-rentals/spec.md).
+Extends ADR 0018 (the offer cost model ranks the price charged) and ADR
+0024 (the model-derived search runs unchanged in both modes). Changes ADR
+0019: a request that arrives while the GPU is destroyed now waits for the
+next GPU in place of a refusal. ADR 0003 (destroy, never
+stop) and ADR 0011 (idle timeout) stay.
 
 ## Context
 
 Vast.ai rents the same machines as interruptible instances. The renter
-sets a bid; the highest bid wins, and any on-demand rental of the same
-machine pre-empts every bid. An interrupted instance is stopped, not
-destroyed: the disk stays, storage keeps billing, and the instance resumes
-by itself when its bid wins again, after an unknown wait.
+sets a bid with the create field `price`; on-demand rentals always win, and
+among bids the highest wins. An outbid instance is stopped without notice,
+not destroyed: the disk stays, storage keeps billing, and the instance
+resumes by itself when its bid wins again. By default a bid create that
+cannot be placed returns a stopped instance (`cancel_unavail` is false for
+bids).
 
-A live search on 2026-11-27 with the lab's filters found two free
-RTX 6000 Ada offers at $0.602 to $0.683/h on demand, with a `min_bid` of
-$0.400 to $0.433/h (about 35 % lower). For L40S the floor was 0 to 13 %
-lower. An on-demand search already returns `min_bid` for every offer,
-equal to the value a `type: bid` search returns, so one search gives both
-prices. In a bid search `dph_total` is `min_bid` plus the storage part
-(`dph_total − dph_base`).
+A bid search (`"type": "bid"`) returns `dph_base` equal to `min_bid` and
+`dph_total` equal to `min_bid` plus storage. It also returns machines that
+an on-demand search does not. On 2026-11-29 the same RTX 6000 Ada offer
+had a `min_bid` of 0.69 of its on-demand GPU price, and RTX PRO 6000 bids
+($0.41 to $0.50/h) were under the $0.70 cap while their on-demand prices
+($1.19 to $1.50/h) were not.
 
-Today `"type": "ondemand"` is fixed in the search filter, the offer has no
-`min_bid`, the create request has no `price`, and the raw status
-`stopped` maps to a non-terminal status, so an interruption is noticed only
-when the tunnel and the probes fail.
+OpenCode retries a stream that ends with a `server_error` chunk, 5 times
+over about 60 s, and honors nothing longer. Today a request that arrives
+while the GPU is destroyed is refused ("shutting down"), and detection,
+destroy and absence confirmation can take longer than 60 s, so the agent
+stops. Open WebUI never retries; the user sends the message again.
 
 ## Decision
 
-1. **Opt-in.** A chart value `config.provider.rental.type` is `ondemand`
-   (default) or `bid`. The dev installation sets `bid`; prod changes only
-   after the operator reviews dev results.
-2. **Bid price.** bid = `min_bid` × (1 + `bid.margin`, default 0.10). An
-   offer whose bid is not below its on-demand `dph_total` is dropped. The
-   ranked hourly price is the bid plus the offer's storage part, and
-   `maxHourlyPriceUSD`, the budget and the cache preference apply to it
-   unchanged.
-3. **Attempts.** A start makes up to `bid.attempts` (default 1) bid
-   creates. A bid instance stopped before Ready is destroyed and the next
-   offer is tried at once, with no backoff. Every create still counts
-   toward `maxProvisionAttemptsPerHour`.
-4. **Fallback.** When the bid attempts fail and `bid.fallbackOnDemand`
-   (default true) is set, the next create of the same start uses the
-   on-demand price. When it is false, the start fails.
-5. **Interruption.** A bid instance with `intended_status=running` and
-   `actual_status=stopped` is interrupted. The controller never waits for
-   a resume: it fails the in-flight request with the retryable code
-   `gpu_interrupted`, destroys the instance at once and writes `STOPPED`.
-   The client's retry starts a new GPU through `Demand` (ADR 0019).
+1. **One mode at a time.** `config.provider.rental.type` is `ondemand`
+   (chart default) or `interruptible`. In `interruptible` mode every
+   search is a bid search. There is no on-demand fallback and no mixed
+   ranking. Both GitOps installations run `interruptible`.
+2. **Bid price.** bid = `min_bid` × (1 + `bidMarginPercent` / 100, default
+   10), rounded up to the cent. The price charged, bid plus storage, is
+   the offer's hourly price for ranking, `maxHourlyPriceUSD`, the budget
+   and the cache preference, which run unchanged.
+3. **Bounded create.** Every bid create sends `cancel_unavail: true`, so a
+   create either places the bid or fails; it never leaves a stopped
+   instance.
+4. **Outbid before Ready.** A stopped bid instance before Ready is
+   destroyed with outcome `outbid`: the machine is denylisted for 1 h and
+   the next offer is tried at once. It counts toward
+   `maxProvisionAttemptsPerHour` and is not given back. It is not a host
+   fault and not a server failure.
+5. **Outbid after Ready.** A stopped bid instance is destroyed at once.
+   The controller never waits for a resume.
+6. **Hold through a destroy, both modes.** A request that arrives while
+   the GPU is destroyed, for any reason, raises demand through the normal
+   gates (budget, hourly cap): desired becomes
+   `RUNNING`, the streaming request is held, and the next GPU starts once
+   the destroy is confirmed. Without such a request nothing starts.
 
 ## Alternatives considered
 
-- **Wait for the resume.** Rejected: the wait is unknown, storage bills
-  meanwhile, and a chat cannot wait minutes for an outbid machine.
-- **Replace the GPU at once after an interruption.** Rejected: it rents a
-  GPU when nobody may be waiting; the retry already carries the demand.
-- **Bid exactly `min_bid`.** Rejected: the first other bidder interrupts.
-- **A separate hourly cap for bid creates.** Rejected: more config, and
-  the shared cap keeps the cost bound unchanged.
+- **On-demand fallback after failed bids.** Rejected by the operator: one
+  mode is easier to reason about, and the hourly cap already bounds a run
+  of outbids.
+- **Reprice only machines from an on-demand search.** Rejected: the cap on
+  the on-demand price hides the cheapest bid machines.
+- **A new `gpu_interrupted` error code.** Rejected: it needs a provider
+  call in the streaming path, and the client action is the same as for
+  `upstream_error`.
+- **Resume the broken answer in the gateway with an assistant prefill.**
+  Deferred: more streaming-path code, and llama-server cannot continue a
+  partial tool call.
+- **Start a new GPU at once after any loss.** Rejected: it rents a GPU
+  when nobody may be waiting; a waiting request carries the demand.
+- **Hold only after an outbid, not after other losses.** Rejected: it needs
+  the cause before the decision, and the outbid status values are not
+  documented.
 
 ## Consequences
 
-- The provider client decodes `min_bid`, `dph_base`, `intended_status` and
-  `is_bid`, and sends `price` on a bid create.
-- A rental record and its ledger entry carry the rental type and the price
-  paid.
-- An interruption costs the user one failed answer and one cold start.
+- The provider client decodes `min_bid` and `is_bid`,
+  and sends `price` and `cancel_unavail` on a bid create.
+- A rental record carries the rental type and the bid; a loss after Ready
+  is recorded as `interrupted` or `lost`.
+- An outbid costs the user one failed answer and one cold start, often with
+  a full model download on a new host. OpenCode continues by itself; the
+  partial answer stays in its message.
 
 ## Risks
 
-- Vast may refuse `volume_info` on a bid create. Mitigation: the existing
-  4xx retry without the volume (CORE-180); the first dev run records which
-  case happens.
-- The `price` field may be per GPU, not per machine (sources disagree).
-  Mitigation: only one-GPU offers are rented today; CORE-330 verifies the
-  billed price on the first dev rental.
+- The raw status values while outbid are assumed (`stopped`). Mitigation:
+  one value set in the client, confirmed by the first real outbid.
+- Vast may refuse `volume_info` on a bid create. Mitigation: the CORE-180
+  retry without the volume.
+- Frequent outbids can remove the saving, because each one can cost a model
+  download (up to $0.10/GB). Mitigation: the operator reviews the rental
+  records after two weeks and raises the margin or returns to `ondemand`.

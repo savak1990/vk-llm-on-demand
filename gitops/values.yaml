@@ -44,6 +44,11 @@ model:
 # spend up to the monthly budget. explicit restores manual start only.
 provisioningMode: on-demand
 
+# Bid rentals: about a quarter cheaper per GPU hour; an outbid costs one cold start.
+rental:
+  type: interruptible
+  bidMarginPercent: 10
+
 worker:
   image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12808@sha256:c94503b4e7839fcacebc7fd04b7cef66376dc15a38e50e221e73871241a12982
 

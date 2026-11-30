@@ -483,3 +483,38 @@ func TestColdStartRefusalShuttingDownSkipsDemand(t *testing.T) {
 		t.Fatalf("demand calls %d code %d body %s", len(fc.demandCalls), rec.Code, rec.Body)
 	}
 }
+
+func TestStartFailedHoldsThroughDestroy(t *testing.T) {
+	cases := []struct {
+		public, desired string
+		want            bool
+	}{
+		{"DELETING", "RUNNING", false},
+		{"FAILED", "RUNNING", false}, // also a boot_timeout, deadline, host_error or failed_status during a held cold start: the hold continues to the retry
+		{"DELETING", "STOPPED", true},
+		{"FAILED", "STOPPED", true},
+		{"DRAINING", "RUNNING", true},
+		{"STOPPED", "STOPPED", true},
+		{"STOPPED", "RUNNING", false},
+	}
+	for _, c := range cases {
+		if got := startFailed(controller.Snapshot{Public: c.public, Desired: c.desired}); got != c.want {
+			t.Errorf("startFailed(%s, %s) = %v, want %v", c.public, c.desired, got, c.want)
+		}
+	}
+}
+
+// A held stream reaching DELETING with desired STOPPED has no retry coming,
+// so it must not print "starting a new one…" before its failure tail.
+func TestHeldStreamNoReplaceLineOnFailedHold(t *testing.T) {
+	fc := &fakeController{admitErr: controller.ErrBackendUnavailable, demandSnap: controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING"}}
+	fc.statusFn = scripted(controller.Snapshot{Public: "DELETING", Desired: "STOPPED", MachineID: 7, GPUName: "L40S"})
+	h := startHold(t, fc)
+	body := h.run(t, 4*time.Second)
+	if strings.Contains(body, "starting a new one") {
+		t.Fatalf("replace line printed for a failed hold:\n%s", body)
+	}
+	if !strings.Contains(body, `"code":"gpu_unavailable"`) || !strings.HasSuffix(body, "data: [DONE]\n\n") {
+		t.Fatalf("body:\n%s", body)
+	}
+}

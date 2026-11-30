@@ -70,6 +70,9 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 			}
 		}
 	}
+	if interruptible(cfg) {
+		offers = slices.DeleteFunc(provider.Reprice(offers, cfg.BidMarginPercent), func(o provider.Offer) bool { return o.Hourly > f.MaxHourly })
+	}
 	ranked := offercost.Rank(offers, offercost.Inputs{ModelBytes: bytes, Horizon: horizon(cfg), DiskGB: disk})
 	if cfg.MaxInstanceSpendUSD > 0 {
 		ranked = slices.DeleteFunc(ranked, func(r offercost.Ranked) bool {
@@ -161,6 +164,8 @@ func offerAttr(key string, r offercost.Ranked, mc machineCache) slog.Attr {
 	return slog.Group(key, attrs...)
 }
 
+func interruptible(cfg config.Controller) bool { return cfg.RentalType == provider.RentalInterruptible }
+
 func horizon(cfg config.Controller) time.Duration {
 	if cfg.IdleShutdownEnabled {
 		return cfg.IdleShutdownTimeout
@@ -195,6 +200,7 @@ func dispatchCreate(ctx context.Context, c *Controller, e effCreate) {
 	}
 	key := c.deps.Worker.WorkerKey(seed, c.deps.InstallationID, e.gen)
 	req := c.deps.Worker.BuildCreate(e.offer, e.profile, e.breakdown.DiskGB, e.label, key)
+	req.BidPrice = e.offer.BidPrice
 	req.Volume = c.volumeAttachFor(ctx, e.gen)
 	id, err := c.deps.Provider.CreateInstance(ctx, req)
 	dropped := false
@@ -309,7 +315,7 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 	c.postEvent(Event{Kind: EvHealthOK, Gen: e.gen})
 }
 
-// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused and cancelled ones, and caps it at 1 min after a machine deny.
+// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused, cancelled and outbid ones, and caps it at 1 min after a machine deny.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
 	var latest string
@@ -322,7 +328,7 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		if op.Outcome == "ready" {
 			break
 		}
-		if op.Outcome == "refused" || op.Outcome == "cancelled" {
+		if op.Outcome == "refused" || op.Outcome == "cancelled" || op.Outcome == "outbid" {
 			continue
 		}
 		if n == 0 {

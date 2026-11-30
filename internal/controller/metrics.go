@@ -6,6 +6,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/savak1990/vk-llm-on-demand/internal/config"
 	"github.com/savak1990/vk-llm-on-demand/internal/obs"
+	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
@@ -90,7 +91,7 @@ func RegisterMetrics(reg prometheus.Registerer) {
 	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan"} {
 		shutdownsTotal.WithLabelValues(r)
 	}
-	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "host_error", "boot_timeout"} {
+	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "host_error", "boot_timeout", "outbid"} {
 		provisionAttemptsTotal.WithLabelValues(o)
 	}
 	for _, o := range []string{"ok", "retryable", "terminal", "fatal"} {
@@ -208,6 +209,8 @@ func provisionOutcome(state, next State, ev Event) (string, bool) {
 		return "provider_error", true
 	case hostErrorObserved(state, ev) && next == Destroying:
 		return "host_error", true
+	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvProviderObserved && ev.Status == provider.StatusOutbid:
+		return "outbid", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && (ev.Kind == EvProviderObserved && ev.Status.Terminal() || ev.Kind == EvServerFailed):
 		return "failed_status", true
 	case isCreatingBootingOrLoading(state) && next == Destroying && ev.Kind == EvDeadlineExpired:

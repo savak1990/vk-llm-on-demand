@@ -53,3 +53,30 @@ func TestLinesCacheHit(t *testing.T) {
 		t.Fatalf("lines = %q", out)
 	}
 }
+
+func TestReplaceLineDuringDestroy(t *testing.T) {
+	var tr Tracker
+	got := tr.Lines(State{Public: "FAILED"})
+	if len(got) != 1 || got[0] != "The GPU stopped; starting a new one…" {
+		t.Fatalf("Lines = %q", got)
+	}
+	if again := tr.Lines(State{Public: "DELETING"}); len(again) != 0 {
+		t.Fatalf("second Lines = %q, want the line once", again)
+	}
+}
+
+// A FAILED/DELETING state that still carries the dying machine's id must
+// not print that machine's own milestones — only the replace line.
+func TestDyingStateSuppressesOldInstanceMilestones(t *testing.T) {
+	for _, public := range []string{"FAILED", "DELETING"} {
+		var tr Tracker
+		got := tr.Lines(State{
+			Public: public, MachineID: 131, GPUName: "L40S", Geolocation: "us-east",
+			HourlyUSD: 0.44, DownloadedBytes: 5e9, ModelBytes: 10e9,
+			WorkerStages: []string{"server_spawn", "download_end"},
+		})
+		if len(got) != 1 || got[0] != "The GPU stopped; starting a new one…" {
+			t.Fatalf("Lines(%s) = %q, want only the replace line", public, got)
+		}
+	}
+}

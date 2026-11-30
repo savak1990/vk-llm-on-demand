@@ -5,7 +5,9 @@
 Accepted (2026-11-23). Implements the on-demand mode that
 [ADR 0010](0010-explicit-provisioning-mode.md) §4 left for later, and amends
 [ADR 0007](0007-cold-start-api-strategy.md) §2 and §4. Explicit mode stays
-the chart default. Spec CORE-220 carries the contracts.
+the chart default. Spec CORE-220 carries the contracts. Amended by
+[ADR 0023](0023-interruptible-bid-rentals.md): a request during a destroy
+waits for the next GPU.
 
 ## Context
 

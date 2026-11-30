@@ -125,9 +125,17 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	if outcome == "boot_timeout" && doc.Desired == store.DesiredStopped {
 		outcome = "cancelled"
 	}
+	loss := ""
+	if (state == Ready || state == Serving) && (next == Destroying || next == Idle) &&
+		(ev.Kind == EvWorkerFailed || ev.Kind == EvVanished || (ev.Kind == EvProviderObserved && ev.Status.Terminal())) {
+		loss = "lost"
+		if ev.Status == provider.StatusOutbid {
+			loss = "interrupted"
+		}
+	}
 	var change rentalChange
 	workerFailed := false
-	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation),
+	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, loss: loss, worker: c.workerStagesFor(doc.Generation),
 		tokensPerSecond: c.tokensPerSecondFor(doc.Generation)}
 
 	if mutate != nil {
@@ -151,7 +159,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.deps.Log.Warn("controller: offer refused, machine denylisted for 1h", "machine_id", doc.Instance.Offer.MachineID,
 				"refused_in_row", doc.RefusedInRow+1, "start_ended", ev.Reason == "offers_refused", "err", ev.Err)
 		}
-		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && spawnedNotHealthy(stages)
+		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && ev.Status != provider.StatusOutbid && spawnedNotHealthy(stages)
 		if (ev.Kind == EvServerFailed || terminalFailure) && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
 			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ll, " | "))
 		}
@@ -168,6 +176,14 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
+		// An outbid skips the backoff, so its destroy confirmation also
+		// retries at once instead of waiting for the next reconcile tick.
+		if state == Destroying && next == Idle && doc.Desired == store.DesiredRunning {
+			if op := findOp(&doc, createOpKey(doc.Generation)); op != nil && op.Outcome == "outbid" {
+				gen := doc.Generation
+				c.spawn(func() { c.postEvent(Event{Kind: EvTick, Gen: gen}) })
+			}
+		}
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {
 			result := "miss"
 			if doc.Instance.Cache == "hit" {
@@ -642,6 +658,11 @@ func (c *Controller) pollTick(ctx context.Context) {
 		effCtx := c.effCtx()
 		c.spawn(func() { dispatchProbe(effCtx, c, effProbe{gen: gen}) })
 		c.spawn(func() { c.readProgress(effCtx, gen) })
+		if interruptible(c.deps.Config) {
+			if id, ok := c.currentProviderID(ctx); ok {
+				c.spawn(func() { dispatchGet(effCtx, c, effGet{id: id, gen: gen}) })
+			}
+		}
 	}
 	if isCreatingBootingOrLoading(state) {
 		c.armTimer(timerPoll, c.deps.Clock.Now().Add(pollInterval))
