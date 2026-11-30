@@ -35,6 +35,7 @@ spec:
             maxContext: {{ .Values.model.maxContext | int }}
             vram: {{ .Values.model.vram | toJson }}
             profiles: {{ .Values.model.profiles | toJson }}
+            minDecodeTokensPerSecond: {{ .Values.model.minDecodeTokensPerSecond }}
           provider:
             rental:
               type: {{ .Values.rental.type | quote }}

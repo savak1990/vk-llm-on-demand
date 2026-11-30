@@ -39,6 +39,7 @@ model:
   profiles:
     - { slots: 2, contextPerSlot: 262144, kvCacheType: q8_0 }
     - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
+  minDecodeTokensPerSecond: 20
 
 # A chat message to a stopped GPU starts it, so any valid inference key can
 # spend up to the monthly budget. explicit restores manual start only.

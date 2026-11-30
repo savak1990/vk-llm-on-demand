@@ -21,11 +21,12 @@ func (p Profile) Key() string {
 }
 
 type ModelConfig struct {
-	MaxContext         int
-	KVBytesPerTokenF16 int64
-	PerSlotMiB         int
-	OverheadMiB        int
-	Profiles           []Profile
+	MaxContext                   int
+	KVBytesPerTokenF16           int64
+	PerSlotMiB                   int
+	OverheadMiB                  int
+	Profiles                     []Profile
+	MinDecodeTokensPerSecond     float64
 }
 
 type SelectionConfig struct {
@@ -99,6 +100,12 @@ func loadModel() (ModelConfig, error) {
 		case !profileCaches[p.Cache]:
 			return ModelConfig{}, fmt.Errorf("config: profile %d: cache must be any, hit or cacheable, got %q", i, p.Cache)
 		}
+	}
+	if m.MinDecodeTokensPerSecond, err = envFloat("VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND", 0); err != nil {
+		return ModelConfig{}, err
+	}
+	if m.MinDecodeTokensPerSecond < 0 {
+		return ModelConfig{}, fmt.Errorf("config: VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND must be >= 0, got %v", m.MinDecodeTokensPerSecond)
 	}
 	return m, nil
 }
