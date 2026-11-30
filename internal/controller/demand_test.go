@@ -267,6 +267,29 @@ func TestPrewarmWhileDrainingDoesNothing(t *testing.T) {
 	}
 }
 
+func TestDestroyRefusesPrewarmButNotDemand(t *testing.T) {
+	destroying := func(d *store.Document) {
+		d.Generation = 3
+		d.Desired = store.DesiredStopped
+		d.Instance = &store.Instance{State: Destroying.String(), Label: "vkllm:iid:3", ProviderID: "9"}
+	}
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Destroying, 3
+	putDoc(t, c, destroying)
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("Prewarm err = %v, want ErrDraining", err)
+	}
+	if doc, _, _ := c.deps.Store.Load(context.Background()); doc.Desired != store.DesiredStopped {
+		t.Fatalf("after Prewarm desired = %q, want STOPPED", doc.Desired)
+	}
+	if _, err := c.Demand(context.Background(), "k1", c.deps.Clock.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("Demand err = %v, want nil", err)
+	}
+	if doc, _, _ := c.deps.Store.Load(context.Background()); doc.Desired != store.DesiredRunning {
+		t.Fatalf("after Demand desired = %q, want RUNNING (the next GPU follows)", doc.Desired)
+	}
+}
+
 // Open WebUI re-fetches models right after Eject; that prewarm must not undo the stop.
 func TestPrewarmDoesNotReviveStoppedCreatingStart(t *testing.T) {
 	c, _ := newOnDemandController(t)
