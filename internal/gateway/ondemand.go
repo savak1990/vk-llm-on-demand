@@ -118,10 +118,41 @@ func startFailed(s controller.Snapshot) bool {
 	return false
 }
 
-// writeHeldTail ends a held stream with a reason line, a finish_reason chunk and [DONE].
+func (g *Gateway) holdStart(w http.ResponseWriter) string {
+	if rec := recorderOf(w); rec.anthropic {
+		rec.thinkingOpen = true
+		return anthropicHoldStart(g.deps.Config.ModelAlias, visibleStatusLine+"\n\n")
+	}
+	return visibleStatusChunk(g.deps.Config.ModelAlias, g.deps.Clock.Now())
+}
+
+func (g *Gateway) holdLine(w http.ResponseWriter, text string, now time.Time) string {
+	if recorderOf(w).anthropic {
+		return anthropicThinking(progressPrefix + text + "\n\n")
+	}
+	return progressChunk(g.deps.Config.ModelAlias, text, now)
+}
+
+func holdBeat(w http.ResponseWriter) string {
+	if recorderOf(w).anthropic {
+		return anthropicPing
+	}
+	return ": keep-alive\n\n"
+}
+
+// writeHeldTail ends a held stream with the reason and a terminal error or finish row.
 func (g *Gateway) writeHeldTail(w http.ResponseWriter, rc *http.ResponseController, code, msg string) {
 	setCodeOverride(w, "stream_error")
-	_, _ = io.WriteString(w, progressChunk(g.deps.Config.ModelAlias, msg, g.deps.Clock.Now())+errorTail(code, msg))
+	if rec := recorderOf(w); rec.anthropic {
+		tail := anthropicErrorEvent(msg)
+		if rec.thinkingOpen {
+			rec.thinkingOpen = false
+			tail = anthropicThinking(progressPrefix+msg+"\n\n") + anthropicThinkingStop() + tail
+		}
+		_, _ = io.WriteString(w, tail)
+	} else {
+		_, _ = io.WriteString(w, progressChunk(g.deps.Config.ModelAlias, msg, g.deps.Clock.Now())+errorTail(code, msg))
+	}
 	_ = rc.Flush()
 }
 
@@ -146,7 +177,6 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	rc := http.NewResponseController(w)
-	alias := g.deps.Config.ModelAlias
 	gone := func() {
 		recorderOf(w).outcome = "client_gone"
 		setCodeOverride(w, "499")
@@ -165,7 +195,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		g.writeHeldTail(w, rc, code, msg)
 	}
 
-	if !send(visibleStatusChunk(alias, g.deps.Clock.Now())) {
+	if !send(g.holdStart(w)) {
 		return
 	}
 
@@ -214,7 +244,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 			tr, gen = progress.Tracker{}, s.Generation
 		}
 		for _, l := range tr.Lines(progressState(s)) {
-			if !send(progressChunk(alias, l, now)) {
+			if !send(g.holdLine(w, l, now)) {
 				return
 			}
 			lastLine = now
@@ -231,6 +261,12 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 			g.metrics.coldStartOutcomesTotal.WithLabelValues("ready").Inc()
 			recorderOf(w).gen = s.Generation
 			release()
+			if rec := recorderOf(w); rec.thinkingOpen {
+				rec.thinkingOpen = false
+				if !send(anthropicThinkingStop()) {
+					return
+				}
+			}
 			g.proxyChat(w, r, s.Generation, rt, body, true, true)
 			return
 		case startFailed(s):
@@ -247,7 +283,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 			return
 		}
 		if now.Sub(lastBeat) >= cfg.HeartbeatInterval {
-			if !send(": keep-alive\n\n") {
+			if !send(holdBeat(w)) {
 				return
 			}
 			lastBeat = now
@@ -264,7 +300,7 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		}
 		if now.Sub(lastLine) >= cfg.TickerInterval {
 			lastPhrase = nextPhrase(phrases, lastPhrase)
-			if !send(progressChunk(alias, phrases[lastPhrase], now)) {
+			if !send(g.holdLine(w, phrases[lastPhrase], now)) {
 				return
 			}
 			lastLine = now

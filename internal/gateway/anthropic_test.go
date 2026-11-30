@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -353,5 +355,179 @@ func TestStripAnthropicProgressLeavesCleanBodyAlone(t *testing.T) {
 	stripAnthropicProgress(body)
 	if string(body["messages"]) != before {
 		t.Fatalf("changed: %s", body["messages"])
+	}
+}
+
+type sseEv struct {
+	name string
+	data map[string]any
+}
+
+// parseAnthropicStream fails the test on anything a strict Anthropic client would reject.
+func parseAnthropicStream(t *testing.T, body string) []sseEv {
+	t.Helper()
+	var evs []sseEv
+	open, seen := map[int]bool{}, map[int]bool{}
+	starts := 0
+	for _, raw := range strings.Split(strings.TrimSpace(body), "\n\n") {
+		lines := strings.Split(raw, "\n")
+		if len(lines) != 2 || !strings.HasPrefix(lines[0], "event: ") || !strings.HasPrefix(lines[1], "data: ") {
+			t.Fatalf("malformed event %q in:\n%s", raw, body)
+		}
+		name := strings.TrimPrefix(lines[0], "event: ")
+		var d map[string]any
+		if err := json.Unmarshal([]byte(strings.TrimPrefix(lines[1], "data: ")), &d); err != nil || d["type"] != name {
+			t.Fatalf("event %q data %q", name, lines[1])
+		}
+		i := -1
+		if f, ok := d["index"].(float64); ok {
+			i = int(f)
+		}
+		switch name {
+		case "message_start":
+			starts++
+		case "content_block_start":
+			if open[i] || seen[i] {
+				t.Fatalf("block %d reopened:\n%s", i, body)
+			}
+			open[i], seen[i] = true, true
+		case "content_block_delta":
+			if !open[i] {
+				t.Fatalf("delta for closed block %d:\n%s", i, body)
+			}
+		case "content_block_stop":
+			if !open[i] {
+				t.Fatalf("stop for closed block %d:\n%s", i, body)
+			}
+			delete(open, i)
+		}
+		evs = append(evs, sseEv{name, d})
+	}
+	if starts != 1 || evs[0].name != "message_start" {
+		t.Fatalf("message_start count %d, first %q", starts, evs[0].name)
+	}
+	return evs
+}
+
+func TestHeldShift(t *testing.T) {
+	extra := "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Read\",\"input\":{}}}\n\n" +
+		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n" +
+		"event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+	fixture := anthropicFixture(t)
+	cut := strings.Index(fixture, "event: message_delta")
+	in := fixture[:cut] + extra + fixture[cut:]
+	out, err := io.ReadAll(newHeldShift(strings.NewReader(in)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Contains(s, "message_start") || strings.Contains(s, `"index":0`) || strings.Contains(s, `"index":1`) {
+		t.Fatalf("not shifted:\n%s", s)
+	}
+	if !strings.Contains(s, `"index":2`) || !strings.Contains(s, `"index":3`) || !strings.Contains(s, "event: message_stop") {
+		t.Fatalf("missing events:\n%s", s)
+	}
+	prefix := anthropicHoldStart("m", "x") + anthropicThinkingStop()
+	parseAnthropicStream(t, prefix+s)
+	if bytes.Count(out, []byte("event: content_block_delta")) != 13 { // 12 in the fixture + 1 tool delta
+		t.Fatalf("delta count %d", bytes.Count(out, []byte("event: content_block_delta")))
+	}
+}
+
+const heldMessages = `{"model":"qwen3.6-35b-a3b","max_tokens":100,"stream":true,"messages":[{"role":"user","content":"hi"}]}`
+
+// heldController holds until the scripted snapshots reach Ready, then serves worker.
+func heldController(worker fakeRoundTripper, snaps ...controller.Snapshot) *fakeController {
+	var admits atomic.Int32
+	fc := &fakeController{
+		demandSnap: controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING"},
+		admitFn: func(int64) (http.RoundTripper, error) {
+			if admits.Add(1) == 1 {
+				return nil, controller.ErrBackendUnavailable
+			}
+			return worker, nil
+		},
+	}
+	fc.statusFn = scripted(snaps...)
+	return fc
+}
+
+func allocating(n int) []controller.Snapshot {
+	s := make([]controller.Snapshot, n)
+	for i := range s {
+		s[i] = controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING"}
+	}
+	return s
+}
+
+var readySnap = controller.Snapshot{Public: "READY", Desired: "RUNNING", Ready: true, Generation: 4}
+
+func TestMessagesHeldStreamThenAnswer(t *testing.T) {
+	fixture := anthropicFixture(t)
+	fc := heldController(func(*http.Request) (*http.Response, error) {
+		return sseResponse(io.NopCloser(strings.NewReader(fixture))), nil
+	}, append(allocating(10), readySnap)...)
+	h := startHoldWith(t, fc, messagesReq(heldMessages))
+	body := h.run(t, 60*time.Second)
+	evs := parseAnthropicStream(t, body)
+	if evs[1].name != "content_block_start" || evs[2].data["delta"].(map[string]any)["text"] != visibleStatusLineText {
+		t.Fatalf("status block wrong:\n%s", body)
+	}
+	if !strings.Contains(body, `"thinking":"vk-llm › Looking for a GPU offer`) || !strings.Contains(body, "event: ping") {
+		t.Fatalf("progress or ping missing:\n%s", body)
+	}
+	if !strings.Contains(body, `"index":2`) || !strings.Contains(body, `"text":"an"`) || evs[len(evs)-1].name != "message_stop" {
+		t.Fatalf("answer not shifted or missing:\n%s", body)
+	}
+}
+
+func TestMessagesHeldStartFailure(t *testing.T) {
+	never := fakeRoundTripper(func(*http.Request) (*http.Response, error) { t.Fatal("worker called"); return nil, nil })
+	fc := heldController(never, controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING"},
+		controller.Snapshot{Public: "FAILED", Desired: "RUNNING", Unavailable: "no_offer"})
+	h := startHoldWith(t, fc, messagesReq(heldMessages))
+	body := h.run(t, 10*time.Second)
+	evs := parseAnthropicStream(t, body)
+	last := evs[len(evs)-1]
+	if last.name != "error" || evs[len(evs)-2].name != "content_block_stop" || !strings.Contains(body, unavailableMessage("no_offer")) {
+		t.Fatalf("tail wrong:\n%s", body)
+	}
+}
+
+func TestMessagesHeldFailuresAfterReady(t *testing.T) {
+	const upstream400 = `{"error":{"code":400,"message":"request (15041 tokens) exceeds the available context size (2048 tokens), try increasing it","type":"exceed_context_size_error"}}`
+	cases := map[string]fakeRoundTripper{
+		"upstream 400": func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(upstream400))}, nil
+		},
+		"dropped mid-stream": func(*http.Request) (*http.Response, error) { return sseResponse(&brokenStreamBody{}), nil },
+	}
+	for name, worker := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := startHoldWith(t, heldController(worker, readySnap), messagesReq(heldMessages))
+			body := h.run(t, 10*time.Second)
+			evs := parseAnthropicStream(t, body)
+			if evs[len(evs)-1].name != "error" {
+				t.Fatalf("no error event:\n%s", body)
+			}
+			stop := strings.Index(body, `{"index":1,"type":"content_block_stop"}`) // json.Marshal sorts map keys
+			if stop < 0 || strings.Contains(body[stop:], "thinking_delta") {
+				t.Fatalf("thinking after block 1 closed:\n%s", body)
+			}
+		})
+	}
+}
+
+func TestMessagesOnDemandNonStreamRefused(t *testing.T) {
+	fc := &fakeController{admitErr: controller.ErrBackendUnavailable, status: controller.Snapshot{Public: "STOPPED"}}
+	g, err := New(onDemandDeps(t, fc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":5,"messages":[]}`))
+	typ, _ := decodeAnthropicError(t, rec.Body.Bytes())
+	if rec.Code != 503 || typ != "api_error" || rec.Header().Get("Retry-After") != "360" || len(fc.demandCalls) != 1 {
+		t.Fatalf("code %d type %q retry %q demand %d", rec.Code, typ, rec.Header().Get("Retry-After"), len(fc.demandCalls))
 	}
 }

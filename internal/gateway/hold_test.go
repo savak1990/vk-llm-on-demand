@@ -77,6 +77,11 @@ type holdRun struct {
 
 func startHold(t *testing.T, fc *fakeController) *holdRun {
 	t.Helper()
+	return startHoldWith(t, fc, chatReq(`{"model":"qwen3.6-35b-a3b","messages":[],"stream":true}`))
+}
+
+func startHoldWith(t *testing.T, fc *fakeController, req *http.Request) *holdRun {
+	t.Helper()
 	clk := fakeclock.New(time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC))
 	d := onDemandDeps(t, fc)
 	d.Clock = clk
@@ -86,7 +91,7 @@ func startHold(t *testing.T, fc *fakeController) *holdRun {
 	}
 	h := &holdRun{clk: clk, g: g, fc: fc, rec: httptest.NewRecorder(), done: make(chan struct{})}
 	go func() {
-		g.Handler().ServeHTTP(h.rec, chatReq(`{"model":"qwen3.6-35b-a3b","messages":[],"stream":true}`))
+		g.Handler().ServeHTTP(h.rec, req)
 		close(h.done)
 	}()
 	return h

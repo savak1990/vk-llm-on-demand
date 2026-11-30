@@ -433,9 +433,13 @@ func (g *Gateway) streamUpstream(w http.ResponseWriter, resp *http.Response, gen
 
 	firstByte := true
 	chunks := 0
+	src := io.Reader(resp.Body)
+	if held && recorderOf(w).anthropic {
+		src = newHeldShift(resp.Body)
+	}
 	buf := make([]byte, 32*1024)
 	for {
-		n, err := resp.Body.Read(buf)
+		n, err := src.Read(buf)
 		if n > 0 {
 			if firstByte {
 				ttft := g.deps.Clock.Now().Sub(start)

@@ -191,11 +191,12 @@ type statusRecorder struct {
 	wroteHeader  bool
 	codeOverride string
 	keyID        string
+	anthropic    bool
+	thinkingOpen bool
 
 	// Fields below are observability-only, written by handleInference
 	// and read back by accessLogAndMetrics; /v1/models requests leave them
 	// at their zero values.
-	anthropic          bool
 	stream             bool
 	gen                int64
 	clamped            bool
