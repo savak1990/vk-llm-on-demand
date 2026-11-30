@@ -12,14 +12,14 @@ adrs: ["0023", "0003", "0011", "0014", "0018", "0019", "0024"]
 design session on 2026-11-29. It replaces the 2026-11-27 draft (on-demand
 fallback, `gpu_interrupted`, new metrics). Decisions are in
 [ADR 0023](../../../docs/adr/0023-interruptible-bid-rentals.md) (Proposed).
-[CORE-350](../350-A-model-derived-gpu-selection/spec.md) is merged; "today"
+[CORE-350](../350-D-model-derived-gpu-selection/spec.md) is merged; "today"
 in this spec means the CORE-350 search, ranking and profile loop.
 
 **Complexity:** M
 **Risk:** medium — a wrong price field over-bids; a missed outbid leaves a stopped instance that bills storage and can resume by itself
 **Estimated effort:** 2 days
 **Recommended model:** standard
-**Depends on:** [CORE-020](../020-D-vastai-provider-client/spec.md), [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-180](../180-D-persistent-volume-cache/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-220](../220-D-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-350](../350-A-model-derived-gpu-selection/spec.md)
+**Depends on:** [CORE-020](../020-D-vastai-provider-client/spec.md), [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-100](../100-D-cost-controls/spec.md), [CORE-180](../180-D-persistent-volume-cache/spec.md), [CORE-210](../210-D-offer-cost-model/spec.md), [CORE-220](../220-D-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-350](../350-D-model-derived-gpu-selection/spec.md)
 
 ## Problem
 
