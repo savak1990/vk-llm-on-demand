@@ -13,6 +13,7 @@ func clearGatewayEnv(t *testing.T) {
 		"VKLLM_GATEWAY_MAX_BODY_BYTES", "VKLLM_GATEWAY_MAX_TOKENS_CAP",
 		"VKLLM_GATEWAY_RATE_LIMIT_PER_KEY_RPM",
 		"VKLLM_MODEL_GENERATION_TIMEOUT",
+		"VKLLM_ONDEMAND_PREWARM_ENABLED",
 	} {
 		t.Setenv(k, "")
 	}
@@ -126,5 +127,16 @@ func TestLoadGatewayRejectsUnknownMode(t *testing.T) {
 	t.Setenv("VKLLM_LIFECYCLE_PROVISIONING_MODE", "eager")
 	if _, err := LoadGateway(); err == nil {
 		t.Fatal("LoadGateway: want error for unknown mode")
+	}
+}
+
+func TestLoadGatewayPrewarmEnabled(t *testing.T) {
+	t.Setenv("VKLLM_ONDEMAND_PREWARM_ENABLED", "true")
+	g, err := LoadGateway()
+	if err != nil {
+		t.Fatalf("LoadGateway: %v", err)
+	}
+	if !g.OnDemand.PrewarmEnabled {
+		t.Fatal("PrewarmEnabled = false, want true")
 	}
 }

@@ -35,6 +35,7 @@ type Controller struct {
 	MaxInstanceSpendUSD          float64
 	MaxProvisionAttemptsPerHour  int
 	DemandGrace                  time.Duration
+	PrewarmFirstIdleWindow       time.Duration
 
 	ReconcileInterval time.Duration
 
@@ -174,7 +175,7 @@ func LoadController() (Controller, error) {
 	if c.MaxInstanceSpendUSD, err = envFloat("VKLLM_LIFECYCLE_SAFETY_MAX_INSTANCE_SPEND_USD", 0); err != nil {
 		return Controller{}, err
 	}
-	if c.MaxProvisionAttemptsPerHour, err = envInt("VKLLM_LIFECYCLE_SAFETY_MAX_PROVISION_ATTEMPTS_PER_HOUR", 3); err != nil {
+	if c.MaxProvisionAttemptsPerHour, err = envInt("VKLLM_LIFECYCLE_SAFETY_MAX_PROVISION_ATTEMPTS_PER_HOUR", 10); err != nil {
 		return Controller{}, err
 	}
 
@@ -193,6 +194,13 @@ func LoadController() (Controller, error) {
 	}
 	if c.DemandGrace <= 0 {
 		return Controller{}, fmt.Errorf("config: VKLLM_ONDEMAND_DEMAND_GRACE must be positive, got %v", c.DemandGrace)
+	}
+
+	if c.PrewarmFirstIdleWindow, err = envDuration("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", 10*time.Minute); err != nil {
+		return Controller{}, err
+	}
+	if c.PrewarmFirstIdleWindow <= 0 || c.PrewarmFirstIdleWindow > c.IdleShutdownTimeout {
+		return Controller{}, fmt.Errorf("config: VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW (%s) must be positive and not above VKLLM_LIFECYCLE_IDLE_SHUTDOWN_TIMEOUT (%s)", c.PrewarmFirstIdleWindow, c.IdleShutdownTimeout)
 	}
 
 	if c.Cache.MaxCaches, err = envInt("VKLLM_CACHE_MAX_CACHES", 1); err != nil {
