@@ -69,6 +69,9 @@ func updateRental(d *store.Document, before *store.Instance, beforeGen int64, in
 	}
 	after := d.Instance
 	if after == nil {
+		if in.tokensPerSecond <= 0 && r.Outcome == "slow_host" && before.SlowHost != nil {
+			in.tokensPerSecond = before.SlowHost.TokensPerSecond
+		}
 		endRental(d, r, in)
 		return rentalChange{}
 	}

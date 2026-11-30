@@ -128,6 +128,9 @@ func (c *Controller) Status() Snapshot {
 // slowHostReason is the verdict of the current instance, or of the rental a
 // replacement start follows until that start is Ready.
 func slowHostReason(doc store.Document, floor float64) *store.SlowHostVerdict {
+	if floor <= 0 {
+		return nil
+	}
 	if doc.Instance != nil && doc.Instance.SlowHost != nil {
 		v := *doc.Instance.SlowHost
 		return &v

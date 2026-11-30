@@ -272,4 +272,13 @@ func TestStatusSlowHostReason(t *testing.T) {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
+	withVerdict := store.Document{Desired: store.DesiredRunning, Generation: 3, Instance: &store.Instance{SlowHost: verdict}}
+	if got := slowHostReason(withVerdict, 0); got != nil {
+		t.Errorf("floor off, stored verdict: got %+v, want nil", got)
+	}
+	withRental := store.Document{Desired: store.DesiredRunning, Generation: 3,
+		Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host", TokensPerSecond: 8}}}
+	if got := slowHostReason(withRental, 0); got != nil {
+		t.Errorf("floor off, replacement rental: got %+v, want nil", got)
+	}
 }
