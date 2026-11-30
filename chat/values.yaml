@@ -134,4 +134,4 @@ open-webui:
     # GPU state and the Load/Eject controls; the header marks a page load that
     # a person made. Only one connection may carry it.
     - name: OPENAI_API_CONFIGS
-      value: '{"0":{"enable":true},"1":{"enable":true,"provider":"llama.cpp","headers":{"X-VKLLM-Prewarm":"{{`{{USER_ID}}`}}"}}}'
+      value: '{"0":{"enable":true,"provider":"llama.cpp","headers":{"X-VKLLM-Prewarm":"{{`{{USER_ID}}`}}"}},"1":{"enable":true,"provider":"llama.cpp"}}'

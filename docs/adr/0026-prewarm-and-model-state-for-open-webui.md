@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-30). Implemented by [CORE-340](../../specs/core/340-P-prewarm-on-client-open/spec.md).
+Accepted (2026-11-30). Proposed 2026-11-30. Implemented by [CORE-340](../../specs/core/340-D-prewarm-on-client-open/spec.md).
 Supersedes ADR 0011 §2 for one case (a marked `GET /v1/models` is
 presence, not activity), ADR 0019 §2 ("never gets `Start` or `Stop`") for
 the two root model-control paths, ADR 0012 §3 and ADR 0010 §2 (in

@@ -1,6 +1,6 @@
 ---
 id: "CORE-340"
-status: "READY"
+status: "DONE"
 updated: "2026-11-30"
 depends_on: ["CORE-060", "CORE-180", "CORE-220", "CORE-230", "CORE-270", "CORE-280"]
 adrs: ["0026", "0003", "0011", "0012", "0019", "0021"]
@@ -315,4 +315,9 @@ None.
 
 ## Evidence
 
-Research and design only; see "What exists today".
+- 2026-11-30: rollout step 2 shipped to `llm-dev` with #104 (header on
+  connection `"1"`). Rollout step 3 ships with the v0.6.1 promotion: the
+  header and `provider` move to connection `"0"`, `prewarm.enabled` is
+  `true` on production and `false` on dev.
+- AC7 and AC8 (live checks) are waived by the operator, who set this spec
+  to DONE on 2026-11-30 with the code going to production.
