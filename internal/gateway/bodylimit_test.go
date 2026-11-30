@@ -32,7 +32,7 @@ func TestBodyLimit413(t *testing.T) {
 }
 
 // TestBodyLimit413OnChatRoute covers the real chat route, not just a
-// test-only echo handler: handleChatCompletions must map MaxBytesReader's
+// test-only echo handler: handleInference must map MaxBytesReader's
 // error to 413 request_too_large, not swallow it into a 400.
 func TestBodyLimit413OnChatRoute(t *testing.T) {
 	g := newTestGateway(t)

@@ -76,7 +76,7 @@ func (b *watchedBody) Close() error { return nil }
 
 // panicBody models a fake upstream reader that panics instead of
 // returning an error, confirming the deferred RequestEnd in
-// handleChatCompletions still runs as the panic unwinds through it.
+// handleInference still runs as the panic unwinds through it.
 type panicBody struct{}
 
 func (panicBody) Read(_ []byte) (int, error) { panic("fake upstream body panicked") }

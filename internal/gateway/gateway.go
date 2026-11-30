@@ -92,12 +92,14 @@ func New(d Deps) (*Gateway, error) {
 	g := &Gateway{deps: d, startedAt: d.Clock.Now(), activeFns: make(map[int]context.CancelFunc)}
 	g.mux = http.NewServeMux()
 	g.mux.HandleFunc("GET /v1/models", g.handleModels)
-	g.mux.HandleFunc("POST /v1/chat/completions", g.handleChatCompletions)
+	g.mux.HandleFunc("POST /v1/chat/completions", g.handleInference)
+	g.mux.HandleFunc("POST /v1/messages", g.handleInference)
 	// Go's 1.22+ mux always prefers a method-specific pattern over a
-	// method-less one when both match, so these three catch everything
-	// the two handlers above don't: wrong method or unknown path under /v1/.
+	// method-less one when both match, so these catch everything
+	// the handlers above don't: wrong method or unknown path under /v1/.
 	g.mux.HandleFunc("/v1/models", g.handleMethodNotAllowed("GET"))
 	g.mux.HandleFunc("/v1/chat/completions", g.handleMethodNotAllowed("POST"))
+	g.mux.HandleFunc("/v1/messages", g.handleMethodNotAllowed("POST"))
 	g.mux.HandleFunc("/v1/", g.handleNotFound)
 	g.rl = auth.NewLimiter(d.Config.RateLimitPerKeyRPM, d.Clock)
 	g.metrics = newGatewayMetrics(d.Reg)
@@ -187,7 +189,7 @@ type statusRecorder struct {
 	codeOverride string
 	keyID        string
 
-	// Fields below are observability-only, written by handleChatCompletions
+	// Fields below are observability-only, written by handleInference
 	// and read back by accessLogAndMetrics; /v1/models requests leave them
 	// at their zero values.
 	anthropic          bool

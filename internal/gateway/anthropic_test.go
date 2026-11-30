@@ -2,11 +2,15 @@ package gateway
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/savak1990/vk-llm-on-demand/internal/controller"
 )
 
 func messagesReq(body string) *http.Request {
@@ -110,5 +114,154 @@ func TestModelsAnthropicShape(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"object"`) {
 		t.Fatalf("OpenAI field leaked: %s", rec.Body)
+	}
+}
+
+func anthropicFixture(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/anthropic_stream.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func readyMessages(t *testing.T, worker fakeRoundTripper) (*Gateway, *fakeController) {
+	t.Helper()
+	fc := &fakeController{admitRT: worker, status: controller.Snapshot{Generation: 3}}
+	g, err := New(testDepsWith(t, fc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, fc
+}
+
+func sseResponse(body io.ReadCloser) *http.Response {
+	return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: body}
+}
+
+// brokenStreamBody returns one chunk, then a read error, like a worker connection that drops mid-stream.
+type brokenStreamBody struct{ sent bool }
+
+func (b *brokenStreamBody) Read(p []byte) (int, error) {
+	if b.sent {
+		return 0, io.ErrUnexpectedEOF
+	}
+	b.sent = true
+	return copy(p, "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"), nil
+}
+func (b *brokenStreamBody) Close() error { return nil }
+
+func TestMessagesForwardedOnReadyGPU(t *testing.T) {
+	fixture := anthropicFixture(t)
+	var gotPath, gotAuth string
+	var gotBody map[string]json.RawMessage
+	g, fc := readyMessages(t, func(r *http.Request) (*http.Response, error) {
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		return sseResponse(io.NopCloser(strings.NewReader(fixture))), nil
+	})
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":32000,"stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+	if rec.Code != 200 || rec.Body.String() != fixture {
+		t.Fatalf("code %d, body differs from fixture:\n%s", rec.Code, rec.Body)
+	}
+	if gotPath != "/v1/messages" || !strings.HasPrefix(gotAuth, "Bearer ") || gotAuth == "Bearer sk-vkllm-aaaaaaaa1111" {
+		t.Fatalf("upstream path %q auth %q", gotPath, gotAuth)
+	}
+	if mt, _ := getIntField(t, gotBody, "max_tokens"); mt != 8192 {
+		t.Fatalf("max_tokens = %d, want 8192", mt)
+	}
+	if admits, ends := fc.snapshot(); len(admits) != 1 || len(ends) != 1 {
+		t.Fatalf("admits %v ends %v", admits, ends)
+	}
+}
+
+func TestMessagesRequestErrors(t *testing.T) {
+	never := fakeRoundTripper(func(*http.Request) (*http.Response, error) { t.Fatal("worker called"); return nil, nil })
+	cases := []struct {
+		name       string
+		req        func() *http.Request
+		wantStatus int
+		wantType   string
+	}{
+		{"wrong model", func() *http.Request { return messagesReq(`{"model":"claude-haiku-4-5","max_tokens":5,"messages":[]}`) }, 404, "not_found_error"},
+		{"stream not bool", func() *http.Request { return messagesReq(`{"model":"qwen3.6-35b-a3b","stream":"yes","messages":[]}`) }, 400, "invalid_request_error"},
+		{"body too large", func() *http.Request {
+			return messagesReq(`{"model":"qwen3.6-35b-a3b","messages":[{"role":"user","content":"` + strings.Repeat("x", 1<<20) + `"}]}`)
+		}, 413, "request_too_large"},
+		{"wrong method", func() *http.Request { r := messagesReq(""); r.Method = http.MethodGet; return r }, 405, "invalid_request_error"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			g, _ := readyMessages(t, never)
+			rec := httptest.NewRecorder()
+			g.Handler().ServeHTTP(rec, c.req())
+			if rec.Code != c.wantStatus {
+				t.Fatalf("code %d want %d: %s", rec.Code, c.wantStatus, rec.Body)
+			}
+			if typ, _ := decodeAnthropicError(t, rec.Body.Bytes()); typ != c.wantType {
+				t.Fatalf("type %q want %q", typ, c.wantType)
+			}
+		})
+	}
+}
+
+func TestMessagesRateLimitAnthropicShape(t *testing.T) {
+	g, _ := readyMessages(t, func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})
+	var rec *httptest.ResponseRecorder
+	for range 61 {
+		rec = httptest.NewRecorder()
+		g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":5,"messages":[]}`))
+	}
+	if rec.Code != 429 || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("61st request: code %d", rec.Code)
+	}
+	if typ, _ := decodeAnthropicError(t, rec.Body.Bytes()); typ != "rate_limit_error" {
+		t.Fatalf("type %q", typ)
+	}
+}
+
+func TestMessagesExplicitModeStoppedGPU(t *testing.T) {
+	for _, stream := range []string{"true", "false"} {
+		fc := &fakeController{admitErr: controller.ErrBackendUnavailable}
+		g, err := New(testDepsWith(t, fc))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":5,"stream":`+stream+`,"messages":[]}`))
+		typ, msg := decodeAnthropicError(t, rec.Body.Bytes())
+		if rec.Code != 503 || typ != "api_error" || msg != backendUnavailableMessage {
+			t.Fatalf("stream=%s: code %d type %q msg %q", stream, rec.Code, typ, msg)
+		}
+	}
+}
+
+func TestMessagesUpstream400Rewritten(t *testing.T) {
+	const upstream = `{"error":{"code":400,"message":"request (15041 tokens) exceeds the available context size (2048 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":15041,"n_ctx":2048}}`
+	g, _ := readyMessages(t, func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 400, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(upstream))}, nil
+	})
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":5,"stream":true,"messages":[]}`))
+	typ, msg := decodeAnthropicError(t, rec.Body.Bytes())
+	if rec.Code != 400 || typ != "invalid_request_error" || !strings.Contains(msg, "exceeds the available context size") {
+		t.Fatalf("code %d type %q msg %q", rec.Code, typ, msg)
+	}
+}
+
+func TestMessagesMidStreamDropIsErrorEvent(t *testing.T) {
+	g, fc := readyMessages(t, func(*http.Request) (*http.Response, error) { return sseResponse(&brokenStreamBody{}), nil })
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, messagesReq(`{"model":"qwen3.6-35b-a3b","max_tokens":5,"stream":true,"messages":[]}`))
+	body := rec.Body.String()
+	if !strings.HasSuffix(body, anthropicErrorEvent("connection to the worker was lost")) || strings.Contains(body, "[DONE]") {
+		t.Fatalf("tail wrong:\n%s", body)
+	}
+	if len(fc.upstreamErr) != 1 {
+		t.Fatalf("ReportUpstreamFailure calls = %v", fc.upstreamErr)
 	}
 }

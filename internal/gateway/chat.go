@@ -64,7 +64,7 @@ func clampField(body map[string]json.RawMessage, key string, maxCap int) (presen
 	return true, v, true, nil
 }
 
-func (g *Gateway) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
+func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		var mbe *http.MaxBytesError
@@ -165,7 +165,7 @@ func (g *Gateway) proxyChat(w http.ResponseWriter, r *http.Request, gen int64, r
 
 	key := worker.WorkerKey(g.deps.Seed.Bytes(), g.deps.InstallationID, gen)
 
-	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://worker/v1/chat/completions", bytes.NewReader(payload))
+	upstreamReq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://worker"+r.URL.Path, bytes.NewReader(payload)) // #nosec G704 -- fixed tunnel host; the mux routes only literal /v1 paths here
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "server_error", "internal_error", "internal error")
 		return
@@ -177,8 +177,8 @@ func (g *Gateway) proxyChat(w http.ResponseWriter, r *http.Request, gen int64, r
 	}
 
 	client := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	start := g.deps.Clock.Now() // captured before the round trip, so ttft_seconds measures the real wait, not just time inside streamUpstream
-	resp, err := client.Do(upstreamReq)
+	start := g.deps.Clock.Now()         // captured before the round trip, so ttft_seconds measures the real wait, not just time inside streamUpstream
+	resp, err := client.Do(upstreamReq) // #nosec G704 -- same fixed tunnel host as above
 	if err != nil {
 		// Outside held mode no headers have gone out yet, so this is a plain status even for stream:true.
 		outcome := g.classify(r, err)
@@ -256,11 +256,14 @@ func (g *Gateway) copyUpstream2xx(w http.ResponseWriter, resp *http.Response, r 
 	var parsed struct {
 		Usage struct {
 			CompletionTokens int `json:"completion_tokens"`
+			OutputTokens     int `json:"output_tokens"`
 		} `json:"usage"`
 	}
-	if json.Unmarshal(tee.buf.Bytes(), &parsed) == nil && parsed.Usage.CompletionTokens > 0 {
-		if elapsed := g.deps.Clock.Now().Sub(start).Seconds(); elapsed > 0 {
-			g.metrics.outputTokensPerSecond.Observe(float64(parsed.Usage.CompletionTokens) / elapsed)
+	if json.Unmarshal(tee.buf.Bytes(), &parsed) == nil {
+		if tokens := parsed.Usage.CompletionTokens + parsed.Usage.OutputTokens; tokens > 0 {
+			if elapsed := g.deps.Clock.Now().Sub(start).Seconds(); elapsed > 0 {
+				g.metrics.outputTokensPerSecond.Observe(float64(tokens) / elapsed)
+			}
 		}
 	}
 }
@@ -286,7 +289,7 @@ func isJSONString(raw json.RawMessage) bool {
 // normalized, keeping the upstream message where there is one.
 func (g *Gateway) copyUpstream4xx(w http.ResponseWriter, resp *http.Response) {
 	raw, message, complete := g.readUpstream4xx(resp)
-	if complete {
+	if complete && !recorderOf(w).anthropic {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.StatusCode)
 		_, _ = w.Write(raw)
@@ -395,6 +398,11 @@ func (g *Gateway) streamUpstream(w http.ResponseWriter, resp *http.Response, gen
 	}
 	rc := http.NewResponseController(w)
 
+	marker, extra := []byte("data: "), 1 // -1 for the final [DONE] row
+	if recorderOf(w).anthropic {
+		marker, extra = []byte("event: content_block_delta"), 0
+	}
+
 	firstByte := true
 	chunks := 0
 	buf := make([]byte, 32*1024)
@@ -407,7 +415,7 @@ func (g *Gateway) streamUpstream(w http.ResponseWriter, resp *http.Response, gen
 				g.metrics.ttftSeconds.Observe(ttft.Seconds())
 				firstByte = false
 			}
-			chunks += bytes.Count(buf[:n], []byte("data: "))
+			chunks += bytes.Count(buf[:n], marker)
 			if _, werr := w.Write(buf[:n]); werr != nil {
 				setCodeOverride(w, "499")
 				return
@@ -416,8 +424,8 @@ func (g *Gateway) streamUpstream(w http.ResponseWriter, resp *http.Response, gen
 		}
 		if err != nil {
 			if err == io.EOF {
-				if elapsed := g.deps.Clock.Now().Sub(start).Seconds(); elapsed > 0 && chunks > 1 {
-					g.metrics.outputTokensPerSecond.Observe(float64(chunks-1) / elapsed) // -1 for the final [DONE] row
+				if elapsed := g.deps.Clock.Now().Sub(start).Seconds(); elapsed > 0 && chunks > extra {
+					g.metrics.outputTokensPerSecond.Observe(float64(chunks-extra) / elapsed)
 				}
 			} else {
 				outcome := g.classify(r, err)
@@ -453,9 +461,12 @@ func (g *Gateway) writeInStreamOutcome(w http.ResponseWriter, rc *http.ResponseC
 		return
 	}
 	setCodeOverride(w, "stream_error")
-	if outcome == outcomeDrainCutoff {
+	switch {
+	case recorderOf(w).anthropic:
+		_, _ = io.WriteString(w, anthropicErrorEvent(msg))
+	case outcome == outcomeDrainCutoff:
 		_, _ = io.WriteString(w, backendUnavailableSSE())
-	} else {
+	default:
 		_, _ = io.WriteString(w, inStreamError(code, msg)+"data: [DONE]\n\n")
 	}
 	_ = rc.Flush()

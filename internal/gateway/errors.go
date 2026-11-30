@@ -19,7 +19,7 @@ func writeError(w http.ResponseWriter, status int, errType, code, message string
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if recorderOf(w).anthropic {
-		_, _ = w.Write(anthropicErrorJSON(status, message))
+		_, _ = w.Write(anthropicErrorJSON(status, message)) // #nosec G705 -- application/json body from json.Marshal, not HTML
 		return
 	}
 	_ = json.NewEncoder(w).Encode(errorBody{Error: errorDetail{Message: message, Type: errType, Code: code}})
