@@ -88,7 +88,7 @@ func RegisterMetrics(reg prometheus.Registerer) {
 	for _, s := range []string{"STOPPED", "ALLOCATING", "STARTING", "LOADING_MODEL", "READY", "DRAINING", "DELETING", "FAILED"} {
 		gpuState.WithLabelValues(s)
 	}
-	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan"} {
+	for _, r := range []string{"idle", "manual", "lifetime", "budget", "failure", "orphan", "slow_host"} {
 		shutdownsTotal.WithLabelValues(r)
 	}
 	for _, o := range []string{"ok", "no_offer", "provider_error", "deadline_exceeded", "attempts_exhausted", "budget_exhausted", "failed_status", "lost", "cancelled", "refused", "offers_refused", "host_error", "boot_timeout", "outbid"} {

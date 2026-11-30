@@ -175,7 +175,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 				"host_id", doc.Instance.Offer.HostID, "boot_timeout", c.deps.Config.BootTimeout)
 		}
 		for _, h := range newlyBlocked(doc, committed, now) {
-			c.warn("controller: host blocked", "host_id", h.HostID, "faults", h.Faults, "until", h.BlockedUntil)
+			c.warn("controller: host blocked", "host_id", h.HostID, "faults", h.Faults, "slow_in_row", h.SlowInRow, "until", h.BlockedUntil)
 		}
 		if ev.Kind == EvSlowHost && doc.Instance != nil && doc.Instance.SlowHost == nil && committed.Instance != nil && committed.Instance.SlowHost != nil {
 			c.warn("controller: slow host", "gen", ev.Gen, "machine_id", committed.Instance.Offer.MachineID,

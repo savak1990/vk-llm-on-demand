@@ -325,7 +325,7 @@ Metrics prefix `vkllm_`. Labels are bounded enumerations only (state,
 stage, outcome, code, reason); never request ids, key ids or instance ids.
 New with this update: `vkllm_gpu_idle_deadline_seconds`,
 `vkllm_gpu_last_inference_finished_seconds`,
-`vkllm_shutdowns_total{reason=idle|manual|lifetime|budget|failure|orphan}`,
+`vkllm_shutdowns_total{reason=idle|manual|lifetime|budget|failure|orphan|slow_host}`,
 `vkllm_mgmt_requests_total{op,code}`. Logs are JSON via `slog` with
 `request_id`, `instance_gen`, `state`, `stage`; no prompts, completions or
 credentials. Spec 090 holds the catalog, the dashboard and the four
