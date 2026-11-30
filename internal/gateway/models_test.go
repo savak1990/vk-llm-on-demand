@@ -15,7 +15,10 @@ import (
 
 // blockingController answers State at once and blocks forever on every
 // other method, so /v1/models must never wait on the controller or store.
-type blockingController struct{ state controller.State }
+type blockingController struct {
+	state     controller.State
+	prewarmed chan struct{}
+}
 
 func (b blockingController) State() controller.State { return b.state }
 func (blockingController) Admit(int64) (http.RoundTripper, error) {
@@ -28,7 +31,10 @@ func (blockingController) Status() controller.Snapshot            { select {} }
 func (blockingController) Demand(context.Context, string, time.Time) (controller.Snapshot, error) {
 	select {}
 }
-func (blockingController) Prewarm(context.Context, string) (controller.Snapshot, error) {
+func (b blockingController) Prewarm(context.Context, string) (controller.Snapshot, error) {
+	if b.prewarmed != nil {
+		close(b.prewarmed)
+	}
 	select {}
 }
 func (blockingController) Start(context.Context) (controller.Snapshot, error) { select {} }
@@ -41,7 +47,10 @@ func (blockingController) Stop(context.Context, bool) (controller.Snapshot, erro
 // so /v1/models must never wait on the controller or store.
 func TestModelsReadsOnlyState(t *testing.T) {
 	d := testDeps(t)
-	d.Controller = blockingController{state: controller.Ready}
+	d.Config.ProvisioningMode = "on-demand"
+	d.Config.OnDemand.PrewarmEnabled = true
+	prewarmed := make(chan struct{})
+	d.Controller = blockingController{state: controller.Ready, prewarmed: prewarmed}
 	g, err := New(d)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -49,13 +58,19 @@ func TestModelsReadsOnlyState(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 	req.Header.Set("Authorization", "Bearer sk-vkllm-aaaaaaaa1111")
+	req.Header.Set("X-VKLLM-Prewarm", "user-1")
 	rec := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() { g.Handler().ServeHTTP(rec, req); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(200 * time.Millisecond):
 		t.Fatal("/v1/models waited on the controller")
+	}
+	select {
+	case <-prewarmed:
+	case <-time.After(time.Second):
+		t.Fatal("/v1/models never called Prewarm")
 	}
 
 	if rec.Code != http.StatusOK {
