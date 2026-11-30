@@ -100,6 +100,18 @@ func releaseHostVolumes(d *store.Document, host int64, now time.Time) {
 	}
 }
 
+func slowCountOf(d store.Document) int {
+	if d.Instance == nil {
+		return 0
+	}
+	for _, h := range d.HostFaults {
+		if h.HostID == d.Instance.Offer.HostID {
+			return h.SlowInRow
+		}
+	}
+	return 0
+}
+
 func blockedHosts(doc store.Document, now time.Time) []int64 {
 	var out []int64
 	for _, h := range doc.HostFaults {

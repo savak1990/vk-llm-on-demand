@@ -133,10 +133,13 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			loss = "interrupted"
 		}
 	}
+	if state == Ready && next == Destroying && ev.Kind == EvSlowHost {
+		loss = "slow_host"
+	}
 	var change rentalChange
 	workerFailed := false
 	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, loss: loss, worker: c.workerStagesFor(doc.Generation),
-		tokensPerSecond: c.tokensPerSecondFor(doc.Generation)}
+		tokensPerSecond: c.tokensPerSecondFor(doc.Generation), modelAlias: c.deps.ModelAlias, modelSHA256: c.deps.ModelSHA256}
 
 	if mutate != nil {
 		committed, txErr := store.Transition(ctx, c.deps.Store, c.flushAndRun(withRental(withCache(mutate, now, c.deps.Config.Cache.Retention), in, &change)))
@@ -173,6 +176,11 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		}
 		for _, h := range newlyBlocked(doc, committed, now) {
 			c.warn("controller: host blocked", "host_id", h.HostID, "faults", h.Faults, "until", h.BlockedUntil)
+		}
+		if ev.Kind == EvSlowHost && doc.Instance != nil && doc.Instance.SlowHost == nil && committed.Instance != nil && committed.Instance.SlowHost != nil {
+			c.warn("controller: slow host", "gen", ev.Gen, "machine_id", committed.Instance.Offer.MachineID,
+				"host_id", committed.Instance.Offer.HostID, "tokens_per_second", ev.TokensPerSecond,
+				"floor", c.deps.Config.Model.MinDecodeTokensPerSecond)
 		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
@@ -691,6 +699,7 @@ func (c *Controller) dispatchScrape(ctx context.Context) {
 		c.throughputMu.Lock()
 		c.throughput, c.throughputGen = tp, gen
 		c.throughputMu.Unlock()
+		c.judgeSpeed(gen, tp)
 	})
 }
 

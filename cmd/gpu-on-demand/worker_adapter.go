@@ -82,6 +82,7 @@ func (a *workerAdapter) Scrape(ctx context.Context, rt http.RoundTripper, key st
 	return controller.Throughput{
 		GeneratedTokensPerSecond: perSecond(snap.GeneratedTokensTotal, snap.GenerationSecondsTotal),
 		PromptTokensPerSecond:    perSecond(snap.PromptTokensTotal, snap.PromptSecondsTotal),
+		GeneratedTokens:          int64(snap.GeneratedTokensTotal),
 	}, nil
 }
 

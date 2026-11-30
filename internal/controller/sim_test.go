@@ -406,6 +406,52 @@ func TestMetricsScrapeUsesWorkerKeyAndFeedsStatus(t *testing.T) {
 	}
 }
 
+// A machine judged slow is denylisted and replaced by the next cheapest
+// offer once the GPU is idle; the controller never reuses the slow machine.
+func TestSlowHostReplacedByDifferentMachine(t *testing.T) {
+	h := buildHarness(t)
+	h.ctl.deps.Config.Model.MinDecodeTokensPerSecond = 20
+	h.run()
+	h.prov.SetOffers(
+		provider.Offer{ID: 11, MachineID: 42, Hourly: 500000, GPUName: "L40S"},
+		provider.Offer{ID: 12, MachineID: 43, Hourly: 700000, GPUName: "L40S"},
+	)
+	h.prov.SetStatusSequence(provider.InstanceID(1), provider.StatusOther)
+	h.worker.SetProbeSequence(ProbeReady)
+	h.worker.throughput = Throughput{GeneratedTokens: 600, GeneratedTokensPerSecond: 8}
+
+	t0 := h.clk.Now().Add(time.Second)
+	h.Settle(t0)
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	// Settle past readiness and two metrics scrapes (the verdict, then the
+	// idle swap) plus margin for gen 2's own boot; the exact timing is this
+	// sim's own, not assumed from any other test.
+	h.Settle(t0.Add(45 * time.Second))
+
+	doc, _, err := h.store.Load(context.Background())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(doc.Rentals) == 0 || doc.Rentals[0].ReadyAt == nil {
+		t.Fatalf("Rentals = %+v, want gen 1 ready", doc.Rentals)
+	}
+	if doc.Rentals[0].Outcome != "slow_host" {
+		t.Fatalf("gen 1 outcome = %q, want slow_host", doc.Rentals[0].Outcome)
+	}
+	tVerdict := doc.Rentals[0].ReadyAt.Add(metricsPullInterval)
+	if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 42 || !doc.MachineDenylist[0].Until.Equal(tVerdict.Add(slowHostDenyTTL)) {
+		t.Fatalf("MachineDenylist = %+v, want {42, until %v}", doc.MachineDenylist, tVerdict.Add(slowHostDenyTTL))
+	}
+	if h.prov.Calls("create") != 2 {
+		t.Fatalf("Calls(create) = %d, want 2", h.prov.Calls("create"))
+	}
+	if req := h.prov.LastCreate(); req.OfferID != 12 {
+		t.Fatalf("LastCreate().OfferID = %v, want 12 (machine 43)", req.OfferID)
+	}
+}
+
 func TestAC2_FiftyConcurrentStarts(t *testing.T) {
 	h := newHarness(t)
 	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000})

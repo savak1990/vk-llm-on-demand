@@ -176,6 +176,8 @@ func shutdownReason(state, next State, ev Event, inFlight int, doc store.Documen
 		return "failure", true
 	case (state == Ready || state == Serving) && ev.Kind == EvWorkerFailed && next == Destroying:
 		return "failure", true
+	case state == Ready && ev.Kind == EvSlowHost && next == Destroying:
+		return "slow_host", true
 	default:
 		return "", false
 	}

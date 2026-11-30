@@ -385,3 +385,13 @@ func TestRentalCostIgnoresStorageEntryOfSameGen(t *testing.T) {
 		t.Fatalf("CostUSD = %v, want the GPU entry 0.18", d.Rentals[0].CostUSD)
 	}
 }
+
+func TestOpenRentalRecordsModelIdentity(t *testing.T) {
+	d, _ := store.NewDocument("iid")
+	d.Generation = 4
+	d.Instance = &store.Instance{Offer: store.Offer{MachineID: 9}}
+	openRental(&d, rentalInput{now: rentalT0, modelAlias: "inkling-2-mini", modelSHA256: "abc"})
+	if r := d.Rentals[0]; r.ModelAlias != "inkling-2-mini" || r.ModelSHA256 != "abc" {
+		t.Fatalf("rental = %+v", r)
+	}
+}

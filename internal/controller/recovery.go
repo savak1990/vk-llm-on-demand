@@ -67,6 +67,11 @@ func (c *Controller) recoverOnce(ctx context.Context) error {
 	c.mu.Lock()
 	c.generation, c.state = doc.Generation, next
 	c.mu.Unlock()
+	if inst != nil && inst.SlowHost != nil {
+		c.throughputMu.Lock()
+		c.slowGen = doc.Generation
+		c.throughputMu.Unlock()
+	}
 	if next == Destroying {
 		c.armTimer(timerDestroyRetry, now)
 	} else {

@@ -98,6 +98,8 @@ const (
 	EvGone
 	EvServerFailed
 	EvBootTimeout
+	EvSlowHost
+	EvHostHealthy
 )
 
 // Event is the loop's single input type; decide handles every (State,
@@ -126,6 +128,8 @@ type Event struct {
 	SSHPort       int
 	StatusMsg     string
 	LoadLog       []string
+
+	TokensPerSecond float64
 }
 
 // Facts is everything decide reads, snapshotted before its own CAS; the

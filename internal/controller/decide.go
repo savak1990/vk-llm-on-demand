@@ -497,6 +497,39 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, nil
 
+	// A slow host keeps serving; its machine is excluded from now on.
+	case inService(state) && ev.Kind == EvSlowHost && f.Cfg.Model.MinDecodeTokensPerSecond > 0 &&
+		f.Doc.Instance != nil && f.Doc.Instance.SlowHost == nil && ev.Gen == f.Doc.Generation:
+		return state, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || d.Instance.SlowHost != nil {
+				return errStale
+			}
+			slowVerdict(d, ev, f)
+			return nil
+		}, nil
+
+	// The swap waits for a quiet moment; desired stays RUNNING so the retry
+	// path rents another machine under prewarm rules.
+	case state == Ready && ev.Kind == EvSlowHost && f.InFlight == 0 && f.Doc.Desired == store.DesiredRunning &&
+		f.Doc.Instance != nil && f.Doc.Instance.SlowHost != nil && ev.Gen == f.Doc.Generation:
+		return Destroying, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || d.Instance.State != Ready.String() || d.Desired != store.DesiredRunning {
+				return errStale
+			}
+			d.Instance.State = Destroying.String()
+			d.StartOrigin = originPrewarm
+			return nil
+		}, nil
+
+	case inService(state) && ev.Kind == EvHostHealthy && ev.Gen == f.Doc.Generation && f.Doc.Instance != nil &&
+		slowCountOf(f.Doc) > 0:
+		return state, func(d *store.Document) error {
+			if d.Generation != ev.Gen || !resetSlowHost(d) {
+				return errStale
+			}
+			return nil
+		}, nil
+
 	// T25/T26: draining finished either because the last request
 	// ended (checked on the next Tick) or because the drain deadline
 	// passed — either way, destroy.
