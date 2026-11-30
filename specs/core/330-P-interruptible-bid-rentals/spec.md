@@ -1,17 +1,16 @@
 ---
 id: "CORE-330"
-status: "DRAFT"
-updated: "2026-11-29"
+status: "READY"
+updated: "2026-11-30"
 depends_on: ["CORE-020", "CORE-050", "CORE-100", "CORE-180", "CORE-210", "CORE-220", "CORE-310", "CORE-350"]
 adrs: ["0023", "0003", "0011", "0014", "0018", "0019", "0024"]
 ---
 
 # 330 — Interruptible (bid) rentals
 
-**Status note:** DRAFT, rewritten 2026-11-29 after a second design session
-with the operator. It replaces the 2026-11-27 draft (on-demand fallback,
-`gpu_interrupted`, new metrics). READY after the operator reviews this
-text. Decisions are in
+**Status note:** READY, reviewed by the operator 2026-11-30 after a second
+design session on 2026-11-29. It replaces the 2026-11-27 draft (on-demand
+fallback, `gpu_interrupted`, new metrics). Decisions are in
 [ADR 0023](../../../docs/adr/0023-interruptible-bid-rentals.md) (Proposed).
 [CORE-350](../350-A-model-derived-gpu-selection/spec.md) is merged; "today"
 in this spec means the CORE-350 search, ranking and profile loop.
