@@ -199,8 +199,8 @@ func LoadController() (Controller, error) {
 	if c.PrewarmFirstIdleWindow, err = envDuration("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", 10*time.Minute); err != nil {
 		return Controller{}, err
 	}
-	if c.PrewarmFirstIdleWindow <= 0 || c.PrewarmFirstIdleWindow > c.IdleShutdownTimeout {
-		return Controller{}, fmt.Errorf("config: VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW (%s) must be positive and not above VKLLM_LIFECYCLE_IDLE_SHUTDOWN_TIMEOUT (%s)", c.PrewarmFirstIdleWindow, c.IdleShutdownTimeout)
+	if c.PrewarmFirstIdleWindow <= 0 {
+		return Controller{}, fmt.Errorf("config: VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW (%s) must be positive", c.PrewarmFirstIdleWindow)
 	}
 
 	if c.Cache.MaxCaches, err = envInt("VKLLM_CACHE_MAX_CACHES", 1); err != nil {

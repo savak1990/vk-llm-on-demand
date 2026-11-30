@@ -171,6 +171,21 @@
             }
           }
         }
+      },
+      "if": {
+        "properties": {
+          "lifecycle": { "properties": { "provisioningMode": { "const": "on-demand" } }, "required": ["provisioningMode"] },
+          "onDemand": {
+            "properties": { "prewarm": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] } },
+            "required": ["prewarm"]
+          }
+        },
+        "required": ["lifecycle", "onDemand"]
+      },
+      "then": {
+        "properties": {
+          "lifecycle": { "properties": { "idleShutdown": { "properties": { "enabled": { "const": true } } } } }
+        }
       }
     },
     "networkPolicy": {

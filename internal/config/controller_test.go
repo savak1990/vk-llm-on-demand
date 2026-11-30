@@ -251,8 +251,8 @@ func TestLoadControllerPrewarmFirstIdleWindow(t *testing.T) {
 		t.Fatalf("PrewarmFirstIdleWindow = %v, want 10m", c.PrewarmFirstIdleWindow)
 	}
 	t.Setenv("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", "45m")
-	if _, err := LoadController(); err == nil {
-		t.Fatal("LoadController: want error for a window above the 30m idle timeout")
+	if c, err := LoadController(); err != nil || c.PrewarmFirstIdleWindow != 45*time.Minute {
+		t.Fatalf("LoadController(45m) = %v, %v: the idle-timeout bound is checked at startup only when prewarm is on", c.PrewarmFirstIdleWindow, err)
 	}
 	t.Setenv("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", "0s")
 	if _, err := LoadController(); err == nil {
