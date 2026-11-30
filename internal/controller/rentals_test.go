@@ -362,6 +362,21 @@ func TestRentalEndRecordsTokensPerSecond(t *testing.T) {
 	}
 }
 
+func TestRentalEndRecoversTokensPerSecondFromSlowHostVerdict(t *testing.T) {
+	d, _ := store.NewDocument("iid")
+	d.Generation = 3
+	d.Instance = &store.Instance{State: Destroying.String(), ProviderID: "9", SlowHost: &store.SlowHostVerdict{TokensPerSecond: 8}}
+	d.Rentals = []store.Rental{{Gen: 3, Outcome: "slow_host"}}
+	var ch rentalChange
+	in := rentalInput{now: rentalT0}
+	if err := withRental(func(d *store.Document) error { d.Instance = nil; return nil }, in, &ch)(&d); err != nil {
+		t.Fatalf("mutate: %v", err)
+	}
+	if got := d.Rentals[0].TokensPerSecond; got != 8 {
+		t.Fatalf("TokensPerSecond = %v, want 8 recovered from the verdict", got)
+	}
+}
+
 func TestTokensPerSecondForOnlyMatchesItsGeneration(t *testing.T) {
 	c, _, _, _, _ := newTestController(t)
 	c.throughput, c.throughputGen = Throughput{GeneratedTokensPerSecond: 41.8}, 3
@@ -383,5 +398,15 @@ func TestRentalCostIgnoresStorageEntryOfSameGen(t *testing.T) {
 	step(t, &d, rentalT0, "", func(d *store.Document) { d.Instance = nil })
 	if d.Rentals[0].CostUSD != 0.18 {
 		t.Fatalf("CostUSD = %v, want the GPU entry 0.18", d.Rentals[0].CostUSD)
+	}
+}
+
+func TestOpenRentalRecordsModelIdentity(t *testing.T) {
+	d, _ := store.NewDocument("iid")
+	d.Generation = 4
+	d.Instance = &store.Instance{Offer: store.Offer{MachineID: 9}}
+	openRental(&d, rentalInput{now: rentalT0, modelAlias: "inkling-2-mini", modelSHA256: "abc"})
+	if r := d.Rentals[0]; r.ModelAlias != "inkling-2-mini" || r.ModelSHA256 != "abc" {
+		t.Fatalf("rental = %+v", r)
 	}
 }

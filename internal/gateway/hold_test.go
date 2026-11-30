@@ -15,6 +15,7 @@ import (
 
 	fakeclock "github.com/savak1990/vk-llm-on-demand/internal/clock/fake"
 	"github.com/savak1990/vk-llm-on-demand/internal/controller"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
 const visibleStatusLineBase = "⏳ Starting the GPU (3–6 min). Progress is in the thinking block."
@@ -516,5 +517,36 @@ func TestHeldStreamNoReplaceLineOnFailedHold(t *testing.T) {
 	}
 	if !strings.Contains(body, `"code":"gpu_unavailable"`) || !strings.HasSuffix(body, "data: [DONE]\n\n") {
 		t.Fatalf("body:\n%s", body)
+	}
+}
+
+func TestHeldStreamShowsSlowHostOnce(t *testing.T) {
+	worker := fakeRoundTripper(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}},
+			Body: &chunkedBody{chunks: [][]byte{[]byte("data: [DONE]\n\n")}}}, nil
+	})
+	var admits atomic.Int32
+	// Demand and Status both read the same document, so a request that lands
+	// mid-swap sees the slow verdict on its very first snapshot, not just on later polls.
+	slow := &store.SlowHostVerdict{TokensPerSecond: 8, Floor: 20}
+	fc := &fakeController{
+		demandSnap: controller.Snapshot{Public: "DELETING", Desired: "RUNNING", Generation: 9, SlowHost: slow},
+		admitFn: func(int64) (http.RoundTripper, error) {
+			if admits.Add(1) == 1 {
+				return nil, controller.ErrBackendUnavailable
+			}
+			return worker, nil
+		},
+	}
+	fc.statusFn = scripted(
+		controller.Snapshot{Public: "DELETING", Desired: "RUNNING", Generation: 9, SlowHost: slow},
+		controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING", Generation: 10, SlowHost: slow},
+		controller.Snapshot{Public: "STARTING", Desired: "RUNNING", Generation: 10, MachineID: 8, GPUName: "L40S", SlowHost: slow},
+		controller.Snapshot{Public: "READY", Desired: "RUNNING", Ready: true, Generation: 10},
+	)
+	h := startHold(t, fc)
+	body := h.run(t, 20*time.Second)
+	if strings.Count(body, "The last GPU was slow (8.0 tok/s, floor 20)") != 1 || strings.Contains(body, "starting a new one") {
+		t.Fatalf("slow line not shown exactly once:\n%s", body)
 	}
 }

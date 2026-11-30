@@ -138,6 +138,7 @@ VKLLM_MODEL_VRAM_KV_BYTES_PER_TOKEN_F16: {{ .Values.config.model.vram.kvBytesPer
 VKLLM_MODEL_VRAM_PER_SLOT_MIB: {{ .Values.config.model.vram.perSlotMiB | int64 | quote }}
 VKLLM_MODEL_VRAM_OVERHEAD_MIB: {{ .Values.config.model.vram.overheadMiB | int64 | quote }}
 VKLLM_MODEL_PROFILES: {{ .Values.config.model.profiles | toJson | quote }}
+VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND: {{ .Values.config.model.minDecodeTokensPerSecond | quote }}
 VKLLM_SELECTION_GPU_ALLOW_LIST: {{ join "," .Values.config.selection.gpuAllowList | quote }}
 VKLLM_SELECTION_VRAM_MARGIN_MIB: {{ .Values.config.selection.vramMarginMiB | int64 | quote }}
 VKLLM_SELECTION_MAX_DOWNLOAD: {{ .Values.config.selection.maxDownload | quote }}

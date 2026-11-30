@@ -73,6 +73,7 @@ func TestLoadControllerRejectsBadModelConfig(t *testing.T) {
 		{"VKLLM_LIFECYCLE_BOOT_TIMEOUT", "30s"},
 		{"VKLLM_SELECTION_EXCLUDE_COUNTRIES", "cn"},
 		{"VKLLM_SELECTION_EXCLUDE_COUNTRIES", "CHN"},
+		{"VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND", "-1"},
 	} {
 		t.Run(c.key+"="+c.val, func(t *testing.T) {
 			clearControllerEnv(t)
@@ -89,5 +90,20 @@ func TestLoadControllerRejectsEmptyAllowList(t *testing.T) {
 	t.Setenv("VKLLM_SELECTION_GPU_ALLOW_LIST", " , ")
 	if _, err := LoadController(); err == nil {
 		t.Fatal("LoadController accepted an empty allow-list")
+	}
+}
+
+func TestLoadControllerMinDecodeTokensPerSecond(t *testing.T) {
+	clearControllerEnv(t)
+	c, err := LoadController()
+	if err != nil {
+		t.Fatalf("LoadController: %v", err)
+	}
+	if c.Model.MinDecodeTokensPerSecond != 0 {
+		t.Fatalf("default = %v, want 0", c.Model.MinDecodeTokensPerSecond)
+	}
+	t.Setenv("VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND", "20")
+	if c, err = LoadController(); err != nil || c.Model.MinDecodeTokensPerSecond != 20 {
+		t.Fatalf("set = %v %v", c.Model.MinDecodeTokensPerSecond, err)
 	}
 }

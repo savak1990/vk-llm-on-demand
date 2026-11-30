@@ -244,3 +244,41 @@ func TestOpenEntrySkipsStorage(t *testing.T) {
 		t.Fatalf("openEntry = %+v, %v; want the GPU entry", e, ok)
 	}
 }
+
+func TestStatusSlowHostReason(t *testing.T) {
+	floor := 20.0
+	verdict := &store.SlowHostVerdict{TokensPerSecond: 8, Floor: 20}
+	cases := []struct {
+		name string
+		doc  store.Document
+		want *store.SlowHostVerdict
+	}{
+		{"verdict on the current instance", store.Document{Desired: store.DesiredRunning, Generation: 3,
+			Instance: &store.Instance{SlowHost: verdict}}, verdict},
+		{"replacement searching", store.Document{Desired: store.DesiredRunning, Generation: 3,
+			Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host", TokensPerSecond: 8}}}, &store.SlowHostVerdict{TokensPerSecond: 8, Floor: floor}},
+		{"replacement booting", store.Document{Desired: store.DesiredRunning, Generation: 4, Instance: &store.Instance{},
+			Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host", TokensPerSecond: 8}, {Gen: 4}}}, &store.SlowHostVerdict{TokensPerSecond: 8, Floor: floor}},
+		{"replacement ready", store.Document{Desired: store.DesiredRunning, Generation: 4, Instance: &store.Instance{ReadyAt: &time.Time{}},
+			Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host"}, {Gen: 4, Outcome: "ready"}}}, nil},
+		{"stopped", store.Document{Desired: store.DesiredStopped, Generation: 3,
+			Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host"}}}, nil},
+		{"other outcome", store.Document{Desired: store.DesiredRunning, Generation: 3,
+			Rentals: []store.Rental{{Gen: 3, Outcome: "boot_timeout"}}}, nil},
+	}
+	for _, tc := range cases {
+		got := slowHostReason(tc.doc, floor)
+		if (got == nil) != (tc.want == nil) || (got != nil && (got.TokensPerSecond != tc.want.TokensPerSecond || got.Floor != tc.want.Floor)) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+	withVerdict := store.Document{Desired: store.DesiredRunning, Generation: 3, Instance: &store.Instance{SlowHost: verdict}}
+	if got := slowHostReason(withVerdict, 0); got != nil {
+		t.Errorf("floor off, stored verdict: got %+v, want nil", got)
+	}
+	withRental := store.Document{Desired: store.DesiredRunning, Generation: 3,
+		Rentals: []store.Rental{{Gen: 3, Outcome: "slow_host", TokensPerSecond: 8}}}
+	if got := slowHostReason(withRental, 0); got != nil {
+		t.Errorf("floor off, replacement rental: got %+v, want nil", got)
+	}
+}

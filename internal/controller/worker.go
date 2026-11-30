@@ -34,6 +34,7 @@ type Worker interface {
 type Throughput struct {
 	GeneratedTokensPerSecond float64
 	PromptTokensPerSecond    float64
+	GeneratedTokens          int64
 }
 
 // DownloadProgress mirrors worker.Progress so this package does not import internal/worker.

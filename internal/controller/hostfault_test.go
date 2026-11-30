@@ -278,6 +278,39 @@ func TestDispatchGetCarriesStatusMsg(t *testing.T) {
 	}
 }
 
+func TestSlowHostCountSurvivesReadyAndBlocksAtThree(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	const host = int64(134600)
+	var prev store.Document
+	for gen := int64(1); gen <= 3; gen++ {
+		d := carry(hostDoc(gen, host, Loading), prev)
+		finishOp(&d, createOpKey(gen), "ready", now)
+		recordSlowHost(&d, now)
+		prev = d
+	}
+	h, ok := hostRecord(prev, host)
+	if !ok || h.SlowInRow != 3 || !h.BlockedUntil.Equal(now.Add(hostBlockTTL)) {
+		t.Fatalf("host = %+v", h)
+	}
+}
+
+func TestResetSlowHost(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	const host = int64(134600)
+	d := hostDoc(1, host, Ready)
+	recordSlowHost(&d, now)
+	recordSlowHost(&d, now)
+	if !resetSlowHost(&d) {
+		t.Fatal("reset = false, want true")
+	}
+	if h, _ := hostRecord(d, host); h.SlowInRow != 0 || !h.BlockedUntil.IsZero() {
+		t.Fatalf("host = %+v", h)
+	}
+	if resetSlowHost(&d) {
+		t.Fatal("second reset = true, want false")
+	}
+}
+
 func TestHostBlockLogsWarn(t *testing.T) {
 	c, _, _, _, _ := newTestController(t)
 	logs := captureLog(c)

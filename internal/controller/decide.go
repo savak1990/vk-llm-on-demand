@@ -497,6 +497,41 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, nil
 
+	// A slow host keeps serving; its machine is excluded from now on.
+	case inService(state) && ev.Kind == EvSlowHost && f.Cfg.Model.MinDecodeTokensPerSecond > 0 &&
+		f.Doc.Instance != nil && f.Doc.Instance.SlowHost == nil && ev.Gen == f.Doc.Generation:
+		return state, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || d.Instance.SlowHost != nil {
+				return errStale
+			}
+			slowVerdict(d, ev, f)
+			return nil
+		}, nil
+
+	// Swap when quiet: desired stays RUNNING so the retry rents a replacement.
+	// Draining, not Destroying, keeps the conn for an Admit that raced this read.
+	// The idle deadline and the lifetime cap win over a pending verdict.
+	case state == Ready && ev.Kind == EvSlowHost && f.InFlight == 0 && f.Doc.Desired == store.DesiredRunning &&
+		f.Doc.Instance != nil && f.Doc.Instance.SlowHost != nil && ev.Gen == f.Doc.Generation &&
+		!idleRuleFires(f) && !lifetimeExpired(f):
+		return Draining, func(d *store.Document) error {
+			if d.Instance == nil || d.Generation != ev.Gen || d.Instance.State != Ready.String() || d.Desired != store.DesiredRunning {
+				return errStale
+			}
+			d.Instance.State = Draining.String()
+			d.StartOrigin = originPrewarm
+			return nil
+		}, nil
+
+	case inService(state) && ev.Kind == EvHostHealthy && ev.Gen == f.Doc.Generation && f.Doc.Instance != nil &&
+		slowCountOf(f.Doc) > 0:
+		return state, func(d *store.Document) error {
+			if d.Generation != ev.Gen || !resetSlowHost(d) {
+				return errStale
+			}
+			return nil
+		}, nil
+
 	// T25/T26: draining finished either because the last request
 	// ended (checked on the next Tick) or because the drain deadline
 	// passed — either way, destroy.
@@ -510,8 +545,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 		}, nil
 
 	// T27: the instance vanished before Ready, or while draining —
-	// close the ledger entry; desired is left alone (already STOPPED
-	// if Draining, kept RUNNING before Ready so the backoff retries).
+	// close the ledger entry; desired is left alone, RUNNING or STOPPED,
+	// so a RUNNING desire (before Ready, or mid slow-host swap) retries.
 	case (isCreatingBootingOrLoading(state) || state == Draining) && ev.Kind == EvVanished:
 		return Idle, func(d *store.Document) error {
 			if d.Instance == nil || d.Generation != ev.Gen {

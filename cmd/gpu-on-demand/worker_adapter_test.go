@@ -148,7 +148,7 @@ func TestWorkerAdapterScrapeReturnsLifetimeAverageThroughput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scrape: %v", err)
 	}
-	if got != (controller.Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250}) {
+	if got != (controller.Throughput{GeneratedTokensPerSecond: 41.8, PromptTokensPerSecond: 1250, GeneratedTokens: 418}) {
 		t.Fatalf("Throughput = %+v", got)
 	}
 }

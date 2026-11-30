@@ -84,6 +84,7 @@ type Snapshot struct {
 
 	Ready             bool
 	Throughput        *Throughput
+	SlowHost          *store.SlowHostVerdict
 	Uptime            time.Duration
 	UntilIdleShutdown time.Duration
 
@@ -194,6 +195,8 @@ type Controller struct {
 	throughputMu  sync.Mutex
 	throughput    Throughput
 	throughputGen int64
+	slowGen       int64 // generation judged slow; every later scrape re-posts until the swap
+	healthyGen    int64 // generation already reported healthy
 
 	workerStagesMu sync.Mutex
 	workerStages   *workerStages

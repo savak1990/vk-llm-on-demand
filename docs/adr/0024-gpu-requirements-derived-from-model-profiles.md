@@ -10,6 +10,8 @@ Changes the default `maxHourlyPriceUSD` from $0.80 to $0.70.
 Amends ADR 0003 §5 (backoff after a machine deny, decision 11); the
 backoff part of decision 11 is superseded by ADR 0023 decision 7. ADR 0014 (the
 cache preference), ADR 0022 (the model) and ADR 0023 (bid prices) stay.
+[ADR 0027](0027-slow-host-replacement.md) adds a slow-host counter next to
+the host faults, with its own reset rule and the same 3-fault, 30-day block.
 
 ## Context
 

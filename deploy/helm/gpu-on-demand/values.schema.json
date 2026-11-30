@@ -66,6 +66,7 @@
                 }
               }
             },
+            "minDecodeTokensPerSecond": { "type": "number", "minimum": 0 },
             "generationTimeout": { "type": "string" }
           }
         },

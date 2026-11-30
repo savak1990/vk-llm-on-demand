@@ -281,7 +281,7 @@ and are set by the chart under `config.*`.
 | `lifecycle.idleShutdown.enabled` | true | `false` refused unless `maxLifetime` set |
 | `lifecycle.idleShutdown.timeout` | **30m** | rolling, from readiness and last inference end (ADR 0011) |
 | `lifecycle.shutdown.policy` | `destroy-compute` | the only MVP policy |
-| `lifecycle.shutdown.drainTimeout` | 60s | manual stop, lifetime, budget drains |
+| `lifecycle.shutdown.drainTimeout` | 60s | manual stop, lifetime, budget, slow-host swap drains |
 | `lifecycle.shutdown.allowForce` | false | `force` on stop (future) |
 | `lifecycle.startupTimeout` | 15m | create → READY |
 | `lifecycle.safety.maxInstances` | 1 | |
@@ -308,6 +308,7 @@ and are set by the chart under `config.*`.
 | `model.maxContext` | required | native context limit of the model file |
 | `model.vram.kvBytesPerTokenF16` / `.perSlotMiB` / `.overheadMiB` | required / 0 / 1536 | the controller derives the VRAM floor from these |
 | `model.profiles` | one profile `{4, 131072, q8_0}` | tried in order; the first with an offer under the hourly cap wins |
+| `model.minDecodeTokensPerSecond` | 0 (off); 20 in `gitops/values.yaml` | decode speed floor after 500 tokens; below it the machine is denylisted for 30 days and the GPU replaced when idle |
 | `selection.gpuAllowList` | see `internal/config/model.go` | searched instead of a single GPU name |
 | `selection.vramMarginMiB` | 2048 | added to every profile's VRAM need |
 | `selection.maxDownload` | 10m | an offer above this is skipped unless it is a cache hit |
@@ -324,7 +325,7 @@ Metrics prefix `vkllm_`. Labels are bounded enumerations only (state,
 stage, outcome, code, reason); never request ids, key ids or instance ids.
 New with this update: `vkllm_gpu_idle_deadline_seconds`,
 `vkllm_gpu_last_inference_finished_seconds`,
-`vkllm_shutdowns_total{reason=idle|manual|lifetime|budget|failure|orphan}`,
+`vkllm_shutdowns_total{reason=idle|manual|lifetime|budget|failure|orphan|slow_host}`,
 `vkllm_mgmt_requests_total{op,code}`. Logs are JSON via `slog` with
 `request_id`, `instance_gen`, `state`, `stage`; no prompts, completions or
 credentials. Spec 090 holds the catalog, the dashboard and the four
@@ -372,6 +373,7 @@ renders it directly, with no GHCR package (ADR 0020).
 | [0022](adr/0022-inkling-2-mini-model.md) | Inkling 2 Mini Q8_0 as `inkling-2-mini`; CUDA flash-attention build floor | Accepted |
 | [0024](adr/0024-gpu-requirements-derived-from-model-profiles.md) | GPU requirements derived from the model and ordered runtime profiles; host blacklist and fast failure | Accepted |
 | [0026](adr/0026-prewarm-and-model-state-for-open-webui.md) | Prewarm on a marked `/v1/models`; 10-min first idle window; GPU state, Load and Eject for Open WebUI on cluster-internal paths | Proposed |
+| [0027](adr/0027-slow-host-replacement.md) | A host decoding below the model's floor is denylisted for 30 days and replaced when idle; 3 slow machines in a row block the host | Proposed |
 
 ## 13. Unresolved
 

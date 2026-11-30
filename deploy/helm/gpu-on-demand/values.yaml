@@ -107,6 +107,8 @@ config:
     # Tried in order; the first profile with an offer under the hourly cap wins.
     profiles:
       - { slots: 2, contextPerSlot: 131072, kvCacheType: q8_0 }
+    # Decode speed below this (after 500 tokens) denylists the machine and replaces the GPU; 0 = off.
+    minDecodeTokensPerSecond: 0
     generationTimeout: 10m
   worker:
     image: ""

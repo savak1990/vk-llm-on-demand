@@ -163,7 +163,7 @@ requires pre-initializing every declared combination at startup.
 | `vkllm_gpu_idle_seconds` | gauge | none | Seconds since `max(readyAt, lastInferenceFinishedAt)` while Ready with 0 in flight; 0 otherwise (ADR 0011 §1) | 050 |
 | `vkllm_gpu_idle_deadline_seconds` | gauge | none | `idleDeadline` as unix seconds; 0 when STOPPED or no deadline set (ADR 0011 §1, FR-3.1) | 050 |
 | `vkllm_gpu_last_inference_finished_seconds` | gauge | none | `lastInferenceFinishedAt` as unix seconds; 0 before the first `RequestEnd` (ADR 0011 §2, FR-3.2) | 050 |
-| `vkllm_shutdowns_total` | counter | `reason`∈{idle,manual,lifetime,budget,failure,orphan} | Once per drain or failure entry, post-commit (ADR 0011 §1, §3) | 050 |
+| `vkllm_shutdowns_total` | counter | `reason`∈{idle,manual,lifetime,budget,failure,orphan,slow_host} | Once per drain or failure entry, post-commit (ADR 0011 §1, §3) | 050 |
 | `vkllm_destroy_attempts_total` | counter | `outcome`∈{ok,retryable,terminal,fatal} (provider `Error.Class`, spec 020) | Destroy calls by outcome | 050 |
 | `vkllm_orphans_destroyed_total` | counter | none | Instances destroyed because the provider listed them and the store did not (ADR 0003 §4) | 050 |
 | `vkllm_reconcile_runs_total` | counter | `outcome`∈{ok,error} | Reconcile loop ticks | 050 |

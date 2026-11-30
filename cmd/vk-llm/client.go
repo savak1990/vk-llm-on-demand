@@ -62,6 +62,10 @@ type statusDoc struct {
 		GeneratedTokensPerSecond float64 `json:"generatedTokensPerSecond"`
 		PromptTokensPerSecond    float64 `json:"promptTokensPerSecond"`
 	} `json:"throughput"`
+	SlowHost *struct {
+		TokensPerSecond float64 `json:"tokensPerSecond"`
+		Floor           float64 `json:"floor"`
+	} `json:"slowHost"`
 	Unavailable    string     `json:"unavailable"`
 	NextCreateAt   *time.Time `json:"nextCreateAt"`
 	InstallationID string     `json:"installationId"`

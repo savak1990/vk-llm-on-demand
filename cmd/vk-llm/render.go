@@ -42,7 +42,11 @@ func renderStatus(w io.Writer, doc statusDoc) {
 	_, _ = fmt.Fprintf(tw, "Ready\t%s\n", readyStr)
 
 	if t := doc.Throughput; t != nil {
-		_, _ = fmt.Fprintf(tw, "Speed\t%.1f tok/s generation, %.0f tok/s prompt\n", t.GeneratedTokensPerSecond, t.PromptTokensPerSecond)
+		suffix := ""
+		if doc.SlowHost != nil {
+			suffix = fmt.Sprintf(" (below floor %.0f: replacing when idle)", doc.SlowHost.Floor)
+		}
+		_, _ = fmt.Fprintf(tw, "Speed\t%.1f tok/s generation, %.0f tok/s prompt%s\n", t.GeneratedTokensPerSecond, t.PromptTokensPerSecond, suffix)
 	}
 
 	switch {

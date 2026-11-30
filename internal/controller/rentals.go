@@ -15,6 +15,8 @@ type rentalInput struct {
 	loss            string
 	worker          *workerStages
 	tokensPerSecond float64
+	modelAlias      string
+	modelSHA256     string
 }
 
 type workerStages struct {
@@ -67,6 +69,9 @@ func updateRental(d *store.Document, before *store.Instance, beforeGen int64, in
 	}
 	after := d.Instance
 	if after == nil {
+		if in.tokensPerSecond <= 0 && r.Outcome == "slow_host" && before.SlowHost != nil {
+			in.tokensPerSecond = before.SlowHost.TokensPerSecond
+		}
 		endRental(d, r, in)
 		return rentalChange{}
 	}
@@ -104,6 +109,7 @@ func openRental(d *store.Document, in rentalInput) rentalChange {
 		Gen: d.Generation, Origin: origin, StartedAt: start,
 		MachineID: o.MachineID, HostID: o.HostID, Geo: o.Geo, GPU: o.GPU, DPH: o.DPH, InetDownMbps: o.InetDown,
 		Cache: d.Instance.Cache, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf, BidPrice: o.BidPrice,
+		ModelAlias: in.modelAlias, ModelSHA256: in.modelSHA256,
 	}
 	if o.BidPrice > 0 {
 		r.RentalType = "interruptible"

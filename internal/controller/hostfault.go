@@ -38,15 +38,10 @@ func recordHostOutcome(d *store.Document, outcome string, now time.Time) {
 		return
 	}
 	id := d.Instance.Offer.HostID
-	i := slices.IndexFunc(d.HostFaults, func(h store.HostFault) bool { return h.HostID == id })
-	if i < 0 {
-		d.HostFaults = append(d.HostFaults, store.HostFault{HostID: id})
-		i = len(d.HostFaults) - 1
-	}
-	h := &d.HostFaults[i]
+	h := hostFaultFor(d, id)
 	switch {
 	case ready:
-		*h = store.HostFault{HostID: id, Ready: true}
+		*h = store.HostFault{HostID: id, Ready: true, SlowInRow: h.SlowInRow}
 	case h.Ready:
 	default:
 		h.Faults++
@@ -55,6 +50,43 @@ func recordHostOutcome(d *store.Document, outcome string, now time.Time) {
 			releaseHostVolumes(d, id, now)
 		}
 	}
+}
+
+func hostFaultFor(d *store.Document, id int64) *store.HostFault {
+	i := slices.IndexFunc(d.HostFaults, func(h store.HostFault) bool { return h.HostID == id })
+	if i < 0 {
+		d.HostFaults = append(d.HostFaults, store.HostFault{HostID: id})
+		i = len(d.HostFaults) - 1
+	}
+	return &d.HostFaults[i]
+}
+
+// recordSlowHost counts slow machines in a row; a Ready does not reset it,
+// only a judged healthy rental on the same host does.
+func recordSlowHost(d *store.Document, now time.Time) {
+	if d.Instance == nil || d.Instance.Offer.HostID == 0 {
+		return
+	}
+	id := d.Instance.Offer.HostID
+	h := hostFaultFor(d, id)
+	h.SlowInRow++
+	if h.SlowInRow >= hostBlockFaults {
+		h.BlockedUntil = now.Add(hostBlockTTL)
+		releaseHostVolumes(d, id, now)
+	}
+}
+
+func resetSlowHost(d *store.Document) bool {
+	if d.Instance == nil || d.Instance.Offer.HostID == 0 {
+		return false
+	}
+	id := d.Instance.Offer.HostID
+	i := slices.IndexFunc(d.HostFaults, func(h store.HostFault) bool { return h.HostID == id })
+	if i < 0 || d.HostFaults[i].SlowInRow == 0 {
+		return false
+	}
+	d.HostFaults[i].SlowInRow = 0
+	return true
 }
 
 func releaseHostVolumes(d *store.Document, host int64, now time.Time) {
@@ -66,6 +98,18 @@ func releaseHostVolumes(d *store.Document, host int64, now time.Time) {
 			markDeleting(v, now, "host_blocked")
 		}
 	}
+}
+
+func slowCountOf(d store.Document) int {
+	if d.Instance == nil {
+		return 0
+	}
+	for _, h := range d.HostFaults {
+		if h.HostID == d.Instance.Offer.HostID {
+			return h.SlowInRow
+		}
+	}
+	return 0
 }
 
 func blockedHosts(doc store.Document, now time.Time) []int64 {
