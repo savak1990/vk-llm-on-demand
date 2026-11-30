@@ -86,6 +86,7 @@ func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
 			}
 			before := testutil.ToFloat64(provisionAttemptsTotal.WithLabelValues("outbid"))
 			t0 := h.clk.Now()
+			outbidSetAt := t0
 			if _, err := h.ctl.Start(context.Background()); err != nil {
 				t.Fatalf("Start: %v", err)
 			}
@@ -96,7 +97,15 @@ func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
 					}
 					h.Settle(h.clk.Now().Add(time.Second))
 				}
+				outbidSetAt = h.clk.Now()
 				h.prov.SetStatusSequence(1, provider.StatusOutbid, provider.StatusOutbid, provider.StatusOutbid)
+			}
+			h.Settle(outbidSetAt.Add(15 * time.Second)) // AC5: Destroying with op outbid within 15 s
+			{
+				doc, _, _ := h.store.Load(context.Background())
+				if op := findOp(&doc, createOpKey(1)); op == nil || op.Outcome != "outbid" {
+					t.Fatalf("create-1 within 15 s of the outbid status = %+v, want outcome outbid", op)
+				}
 			}
 			h.Settle(t0.Add(30 * time.Second))
 

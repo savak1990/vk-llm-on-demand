@@ -172,7 +172,8 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		// retries at once instead of waiting for the next reconcile tick.
 		if state == Destroying && next == Idle && doc.Desired == store.DesiredRunning {
 			if op := findOp(&doc, createOpKey(doc.Generation)); op != nil && op.Outcome == "outbid" {
-				c.postEvent(Event{Kind: EvTick, Gen: doc.Generation})
+				gen := doc.Generation
+				c.spawn(func() { c.postEvent(Event{Kind: EvTick, Gen: gen}) })
 			}
 		}
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {
