@@ -503,3 +503,20 @@ func TestStartFailedHoldsThroughDestroy(t *testing.T) {
 		}
 	}
 }
+
+// TestHeldStreamNoReplaceLineOnFailedHold: a held stream that reaches
+// DELETING with desired STOPPED (no retry coming, e.g. a vk-llm stop, a
+// budget denial, or a second worker_failed) must not print "starting a
+// new one…" before its failure tail — that line implies a retry.
+func TestHeldStreamNoReplaceLineOnFailedHold(t *testing.T) {
+	fc := &fakeController{admitErr: controller.ErrBackendUnavailable, demandSnap: controller.Snapshot{Public: "ALLOCATING", Desired: "RUNNING"}}
+	fc.statusFn = scripted(controller.Snapshot{Public: "DELETING", Desired: "STOPPED", MachineID: 7, GPUName: "L40S"})
+	h := startHold(t, fc)
+	body := h.run(t, 4*time.Second)
+	if strings.Contains(body, "starting a new one") {
+		t.Fatalf("replace line printed for a failed hold:\n%s", body)
+	}
+	if !strings.Contains(body, `"code":"gpu_unavailable"`) || !strings.HasSuffix(body, "data: [DONE]\n\n") {
+		t.Fatalf("body:\n%s", body)
+	}
+}
