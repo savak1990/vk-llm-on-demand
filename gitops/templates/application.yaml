@@ -42,6 +42,7 @@ spec:
           gateway:
             maxTokensCap: {{ .Values.gateway.maxTokensCap | int }}
             rateLimitPerKeyRPM: {{ .Values.gateway.rateLimitPerKeyRPM | int }}
+            maxBodyBytes: {{ .Values.gateway.maxBodyBytes | int }}
         httpRoute:
           enabled: true
         serviceMonitor:

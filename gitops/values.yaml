@@ -52,3 +52,5 @@ worker:
 gateway:
   maxTokensCap: 16384
   rateLimitPerKeyRPM: 100
+  # Claude Code resends the whole conversation on every turn.
+  maxBodyBytes: 4194304

@@ -439,3 +439,52 @@ Notes:
 - In on-demand mode, the first message starts the GPU. In explicit mode,
   run `vk-llm start` first; while the GPU is stopped, requests return
   `backend_unavailable` — see ["On-demand mode"](#on-demand-mode).
+
+## Claude Code
+
+Claude Code can use the gateway through its Anthropic Messages API
+(`/v1/messages`). Anthropic does not support Claude Code on non-Claude
+models, and a small model makes more tool-call errors than Claude.
+
+Every model variable must be the alias, or Claude Code sends a Claude
+model name and gets 404. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` keeps the
+conversation inside one slot's context.
+
+For one shell function, so plain `claude` still uses Anthropic:
+
+```sh
+vk-claude() {
+  ANTHROPIC_BASE_URL=https://llm.lab.example.com \
+  ANTHROPIC_AUTH_TOKEN="$VK_LLM_INFERENCE_KEY" \
+  ANTHROPIC_MODEL=inkling-2-mini \
+  ANTHROPIC_DEFAULT_HAIKU_MODEL=inkling-2-mini \
+  ANTHROPIC_DEFAULT_SONNET_MODEL=inkling-2-mini \
+  ANTHROPIC_DEFAULT_OPUS_MODEL=inkling-2-mini \
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW=131072 \
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  claude "$@"
+}
+```
+
+For every session, put the same variables into the `env` object of
+`~/.claude/settings.json` (or of a project's `.claude/settings.local.json`
+for one project only). This moves every Claude Code session to the alias:
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://llm.lab.example.com",
+    "ANTHROPIC_AUTH_TOKEN": "sk-vkllm-...",
+    "ANTHROPIC_MODEL": "inkling-2-mini",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "inkling-2-mini",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "inkling-2-mini",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "inkling-2-mini",
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "131072",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  }
+}
+```
+
+In on-demand mode, the first prompt on a stopped GPU shows
+"⏳ Starting the GPU…" and holds for 3–6 minutes; the progress is in the
+thinking block (`ctrl+o`). Token counting never starts a GPU.
