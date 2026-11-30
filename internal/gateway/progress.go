@@ -25,11 +25,15 @@ var defaultTickerPhrases = []string{
 }
 
 func progressState(s controller.Snapshot) progress.State {
-	return progress.State{
+	st := progress.State{
 		Public: s.Public, MachineID: s.MachineID, GPUName: s.GPUName, Geolocation: s.Geolocation,
 		HourlyUSD: s.Hourly.USD(), DownloadedBytes: s.DownloadedBytes, ModelBytes: s.ModelBytes,
 		WorkerStages: s.WorkerStages, Ready: s.Ready, CacheHit: s.CacheHit,
 	}
+	if s.SlowHost != nil {
+		st.SlowTokensPerSecond, st.SlowFloor = s.SlowHost.TokensPerSecond, s.SlowHost.Floor
+	}
+	return st
 }
 
 type chunkDelta struct {

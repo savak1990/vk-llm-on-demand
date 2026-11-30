@@ -20,6 +20,9 @@ type State struct {
 	WorkerStages    []string
 	Ready           bool
 	CacheHit        bool
+
+	SlowTokensPerSecond float64
+	SlowFloor           float64
 }
 
 // Tracker emits each milestone once, in order, from successive states.
@@ -40,14 +43,26 @@ func (t *Tracker) once(key string, cond bool, text string, out []string) []strin
 	return append(out, text)
 }
 
+// NewGeneration forgets the milestones of a replaced GPU but keeps the slow
+// line, which explains the whole replacement and is shown once.
+func (t *Tracker) NewGeneration() {
+	slow := t.sent["slow"]
+	*t = Tracker{}
+	if slow {
+		t.sent = map[string]bool{"slow": true}
+	}
+}
+
 func gbOf(b int64) float64 { return float64(b) / 1e9 }
 
 // Lines returns the milestone texts newly reached since the last call,
 // in order, with no prefix; the caller adds whatever prefix it needs.
 func (t *Tracker) Lines(s State) []string {
 	var out []string
+	slow := s.SlowTokensPerSecond > 0 && !s.Ready
+	out = t.once("slow", slow, fmt.Sprintf("The last GPU was slow (%.1f tok/s, floor %.0f); switching to another one…", s.SlowTokensPerSecond, s.SlowFloor), out)
 	dying := s.Public == "FAILED" || s.Public == "DELETING"
-	out = t.once("replace", dying, "The GPU stopped; starting a new one…", out)
+	out = t.once("replace", dying && !slow, "The GPU stopped; starting a new one…", out)
 	// The dying machine's own milestones (offer, boot, download) are stale
 	// once it is FAILED/DELETING; the next generation resets the tracker
 	// and prints fresh ones for the GPU that replaces it.

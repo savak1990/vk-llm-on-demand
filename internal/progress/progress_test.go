@@ -65,6 +65,19 @@ func TestReplaceLineDuringDestroy(t *testing.T) {
 	}
 }
 
+func TestSlowLineReplacesStopLine(t *testing.T) {
+	var tr Tracker
+	got := tr.Lines(State{Public: "DELETING", SlowTokensPerSecond: 8.04, SlowFloor: 20})
+	want := "The last GPU was slow (8.0 tok/s, floor 20); switching to another one…"
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("Lines = %q", got)
+	}
+	tr.NewGeneration()
+	if again := tr.Lines(State{Public: "ALLOCATING", SlowTokensPerSecond: 8.04, SlowFloor: 20}); len(again) != 1 || again[0] != "Looking for a GPU offer…" {
+		t.Fatalf("after a new generation = %q, want only the alloc line", again)
+	}
+}
+
 // A FAILED/DELETING state that still carries the dying machine's id must
 // not print that machine's own milestones — only the replace line.
 func TestDyingStateSuppressesOldInstanceMilestones(t *testing.T) {

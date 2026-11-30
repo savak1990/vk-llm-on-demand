@@ -214,7 +214,8 @@ func (g *Gateway) holdAndProxy(w http.ResponseWriter, r *http.Request, body map[
 		s := g.cachedStatus(now)
 		// A retried start is a new generation; its milestones must show again.
 		if s.Generation != 0 && s.Generation != gen {
-			tr, gen = progress.Tracker{}, s.Generation
+			tr.NewGeneration()
+			gen = s.Generation
 		}
 		// A failed hold (desired not RUNNING) gets no milestone lines:
 		// the replace line implies a retry that isn't coming.
