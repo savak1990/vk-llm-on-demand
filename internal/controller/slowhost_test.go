@@ -60,13 +60,13 @@ func TestSlowReplaceOnlyWhenIdle(t *testing.T) {
 		t.Fatalf("serving: next=%v mutate=%v", next, mutate != nil)
 	}
 	next, mutate, _ := decide(Ready, ev, slowFacts(doc, 0))
-	if next != Destroying || mutate == nil {
+	if next != Draining || mutate == nil {
 		t.Fatalf("ready: next=%v mutate=%v", next, mutate != nil)
 	}
 	if err := mutate(&doc); err != nil {
 		t.Fatalf("mutate: %v", err)
 	}
-	if doc.Desired != store.DesiredRunning || doc.StartOrigin != originPrewarm || doc.Instance.State != Destroying.String() {
+	if doc.Desired != store.DesiredRunning || doc.StartOrigin != originPrewarm || doc.Instance.State != Draining.String() {
 		t.Fatalf("desired=%q origin=%q state=%q", doc.Desired, doc.StartOrigin, doc.Instance.State)
 	}
 	if len(doc.MachineDenylist) != 0 {
@@ -80,6 +80,17 @@ func TestSlowNoReplaceAfterStop(t *testing.T) {
 	doc.Desired = store.DesiredStopped
 	if next, mutate, _ := decide(Ready, Event{Kind: EvSlowHost, Gen: 5}, slowFacts(doc, 0)); next != Ready || mutate != nil {
 		t.Fatalf("next=%v mutate=%v", next, mutate != nil)
+	}
+}
+
+func TestSlowNoSwapWhenLifetimeExpired(t *testing.T) {
+	doc := slowDoc(5, Ready)
+	doc.Instance.SlowHost = &store.SlowHostVerdict{TokensPerSecond: 8, Floor: 20, At: slowNow}
+	doc.Instance.CreatedAt = slowNow.Add(-2 * time.Hour)
+	f := slowFacts(doc, 0)
+	f.Cfg.MaxLifetime = time.Hour
+	if next, mutate, _ := decide(Ready, Event{Kind: EvSlowHost, Gen: 5, TokensPerSecond: 8}, f); next != Ready || mutate != nil {
+		t.Fatalf("next=%v mutate=%v, want the lifetime cap to win over the pending verdict", next, mutate != nil)
 	}
 }
 
@@ -152,11 +163,50 @@ func TestSlowReplaceEndsRentalAsSlowHost(t *testing.T) {
 		t.Fatalf("processEvent: %v", err)
 	}
 	doc := loadDoc(t, c)
-	if c.stateNow() != Destroying || doc.Desired != store.DesiredRunning || doc.StartOrigin != originPrewarm {
+	if c.stateNow() != Draining || doc.Desired != store.DesiredRunning || doc.StartOrigin != originPrewarm {
 		t.Fatalf("state=%v desired=%q origin=%q", c.stateNow(), doc.Desired, doc.StartOrigin)
 	}
 	if r := doc.Rentals[0]; r.Outcome != "slow_host" {
 		t.Fatalf("rental outcome = %q, want slow_host", r.Outcome)
+	}
+}
+
+// R2: the swap must not cut a request admitted just before it committed.
+// Draining (unlike Destroying) keeps the conn open, and the existing T26
+// row refuses to destroy while a request is still in flight.
+func TestSlowSwapKeepsConnAndWaitsForInFlightBeforeDestroying(t *testing.T) {
+	c := readyController(t)
+	c.deps.Config.Model.MinDecodeTokensPerSecond = 20
+	putDoc(t, c, func(d *store.Document) {
+		*d = carry(slowDoc(3, Ready), *d)
+		d.Instance.SlowHost = &store.SlowHostVerdict{TokensPerSecond: 8, Floor: 20, At: slowNow}
+		d.Desired = store.DesiredRunning
+	})
+	if err := c.processEvent(context.Background(), Event{Kind: EvSlowHost, Gen: 3, TokensPerSecond: 8}); err != nil {
+		t.Fatalf("processEvent: %v", err)
+	}
+	if c.stateNow() != Draining {
+		t.Fatalf("state = %v, want Draining", c.stateNow())
+	}
+	if !holdsConn(Draining) {
+		t.Fatal("holdsConn(Draining) = false, want true: an admitted stream must survive the swap")
+	}
+	c.mu.Lock()
+	open := c.conn != nil
+	c.mu.Unlock()
+	if !open {
+		t.Fatal("conn closed on the swap into Draining; a request admitted just before would be cut")
+	}
+
+	// A request that raced an Admit in before the swap committed: Draining
+	// must not destroy while it is still in flight.
+	doc := loadDoc(t, c)
+	now := c.deps.Clock.Now()
+	if next, _, _ := decide(Draining, Event{Kind: EvTick}, Facts{Now: now, Doc: doc, InFlight: 1}); next != Draining {
+		t.Fatalf("next = %v, want Draining to wait for the in-flight request", next)
+	}
+	if next, mutate, _ := decide(Draining, Event{Kind: EvTick}, Facts{Now: now, Doc: doc, InFlight: 0}); next != Destroying || mutate == nil {
+		t.Fatalf("next=%v mutate=%v, want Destroying once nothing is in flight", next, mutate != nil)
 	}
 }
 

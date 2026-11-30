@@ -425,8 +425,21 @@ func TestSlowHostReplacedByDifferentMachine(t *testing.T) {
 	if _, err := h.ctl.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	// Settle past readiness and two metrics scrapes (the verdict, then the
-	// idle swap) plus margin for gen 2's own boot; the exact timing is this
+	// Safely past boot but well before the first scrape (readyAt+15s): a
+	// checkpoint to read the pre-replacement AttemptsThisHour baseline
+	// without racing the swap.
+	h.Settle(t0.Add(15 * time.Second))
+	if snap := h.ctl.Status(); snap.Public != "READY" {
+		t.Fatalf("Public = %q, want READY", snap.Public)
+	}
+	before, _, err := h.store.Load(context.Background())
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	beforeAttempts := before.AttemptsThisHour.Count
+
+	// Settle past the two metrics scrapes (the verdict, then the idle
+	// swap) plus margin for gen 2's own boot; the exact timing is this
 	// sim's own, not assumed from any other test.
 	h.Settle(t0.Add(45 * time.Second))
 
@@ -449,6 +462,12 @@ func TestSlowHostReplacedByDifferentMachine(t *testing.T) {
 	}
 	if req := h.prov.LastCreate(); req.OfferID != 12 {
 		t.Fatalf("LastCreate().OfferID = %v, want 12 (machine 43)", req.OfferID)
+	}
+	if doc.AttemptsThisHour.Count != beforeAttempts+1 {
+		t.Fatalf("AttemptsThisHour = %+v, want %d (the replacement create counted, no backoff)", doc.AttemptsThisHour, beforeAttempts+1)
+	}
+	if len(doc.Rentals) < 2 || doc.Rentals[1].Origin != originPrewarm {
+		t.Fatalf("Rentals = %+v, want a second rental with origin prewarm", doc.Rentals)
 	}
 }
 

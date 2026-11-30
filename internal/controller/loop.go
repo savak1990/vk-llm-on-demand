@@ -133,7 +133,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			loss = "interrupted"
 		}
 	}
-	if state == Ready && next == Destroying && ev.Kind == EvSlowHost {
+	if state == Ready && next == Draining && ev.Kind == EvSlowHost {
 		loss = "slow_host"
 	}
 	var change rentalChange
