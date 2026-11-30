@@ -164,7 +164,9 @@ func (c *Controller) reconcileCompareInstances(ctx context.Context, doc store.Do
 	case active != nil:
 		c.activeObserved = 0
 		if active.Status.Terminal() {
-			c.logTerminal(doc.Generation, *active)
+			if doc.Instance.State != Destroying.String() {
+				c.logTerminal(doc.Generation, *active)
+			}
 			c.terminalSeen++
 			if c.terminalSeen >= 2 {
 				c.terminalSeen = 0

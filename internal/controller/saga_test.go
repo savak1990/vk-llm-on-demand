@@ -335,6 +335,13 @@ func TestNextCreateAllowedAt(t *testing.T) {
 			t.Errorf("%d failures since Ready: got %v, want %v", c.failures, got, want)
 		}
 	}
+	early := append([]store.Op{
+		{Key: "create-0", Outcome: "failed_status", FinishedAt: &at},
+		{Key: "create-00", Outcome: "deadline", FinishedAt: &at},
+	}, failed(1)...)
+	if got := nextCreateAllowedAt(early); !got.IsZero() {
+		t.Errorf("failures before the last Ready must not count: got %v", got)
+	}
 }
 
 type errSize struct{}

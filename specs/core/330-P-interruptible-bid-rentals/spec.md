@@ -196,13 +196,18 @@ shorter than detection, destroy and absence confirmation together.
 
 - A failed create waits before the next one: the first failure since the
   last Ready retries at once, the second after 1 min, every later one after
-  5 min. `refused`, `cancelled` and `outbid` do not count. This replaces the
-  doubling up to 30 min, in both modes; the hourly cap still bounds the
-  spend.
+  5 min. `refused`, `cancelled` and `outbid` do not count, and failures
+  before the last Ready do not count. This replaces the doubling up to
+  30 min and the 1-min wait after a machine deny, in both rental modes
+  (ADR 0023 decision 7); the hourly cap and the budget still bound the
+  spend. In on-demand provisioning, persistent demand can therefore make
+  up to 3 creates every hour.
 - When a destroy is confirmed with desired `RUNNING`, the controller runs
-  the start gate at once instead of at the next reconcile, so "at once" is
-  not up to 60 s later.
-- Every terminal status that the poll or reconcile sees is logged once as
+  the start gate at once instead of at the next reconcile. A failure with
+  nothing to destroy (`create_error`, `lost`) and the end of a 1-min or
+  5-min wait are still picked up by the next reconcile, up to 60 s later.
+- Every terminal status that the poll or reconcile sees is logged, except
+  by reconcile while the destroy is in progress, as
   `controller: terminal provider status` with `actual_status`,
   `intended_status`, `is_bid` and `status_msg`. It shows which raw values
   Vast sends when it takes a bid GPU back.

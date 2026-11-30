@@ -371,3 +371,24 @@ func TestTerminalStatusIsLoggedRaw(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalStatusNotLoggedWhileDestroying(t *testing.T) {
+	h := buildHarness(t)
+	logs := captureLog(h.ctl)
+	h.run()
+	h.prov.SetOffers(offersOnMachines(1)...)
+	h.prov.SetStatusSequence(1, provider.StatusExited, provider.StatusExited)
+	h.prov.FailDestroy(100)
+	h.worker.SetProbeSequence(ProbeLoading)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(5 * time.Minute))
+	if s := h.ctl.Status(); s.State != Destroying {
+		t.Fatalf("state %v, want Destroying while the destroy keeps failing", s.State)
+	}
+	if got := logs.lines(`"controller: terminal provider status"`); len(got) != 2 {
+		t.Fatalf("%d terminal status lines, want the 2 poll observations and none from reconcile during the destroy", len(got))
+	}
+}

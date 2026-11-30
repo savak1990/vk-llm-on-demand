@@ -109,7 +109,7 @@ An unknown balance folds into `balance_low` — matches ADR 0012 §1's enum; the
 
 `Allow` returns the empty string `""` otherwise. `WarnFraction` is never checked here; warning is a metric-and-alert concern (FR-6.4), not a deny.
 
-**Why `2 × maxHourlyPrice`, not 1×:** one hour covers a full `Serving` hour at the worst price without the account reaching $0, where Vast schedules the instance and its data for deletion (research §1.5). The second hour is margin: `lifecycle.startupTimeout` (15 min) + `lifecycle.shutdown.drainTimeout` (60s) + the attempt-backoff ceiling (30 min, ADR 0003 §5, unchanged by ADR 0011) sum to under an hour of delay before destroy confirms.
+**Why `2 × maxHourlyPrice`, not 1×:** one hour covers a full `Serving` hour at the worst price without the account reaching $0, where Vast schedules the instance and its data for deletion (research §1.5). The second hour is margin: `lifecycle.startupTimeout` (15 min) + `lifecycle.shutdown.drainTimeout` (60s) + the attempt-backoff ceiling (30 min, ADR 0003 §5; 5 min since ADR 0023 decision 7) sum to under an hour of delay before destroy confirms.
 
 ### Per-instance spend cap
 

@@ -1621,7 +1621,6 @@ func TestAC22_TerminalStatus(t *testing.T) {
 	if got := counterDelta(provisionAttemptsTotal.WithLabelValues("failed_status"), beforeFailedStatus); got != 1 {
 		t.Fatalf("provision_attempts_total{failed_status} delta = %v, want 1", got)
 	}
-
 }
 
 // Non-terminal string: a persistent StatusOther ("scheduling"-like) status

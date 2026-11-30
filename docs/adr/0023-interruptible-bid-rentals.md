@@ -7,7 +7,8 @@ Extends ADR 0018 (the offer cost model ranks the price charged) and ADR
 0024 (the model-derived search runs unchanged in both modes). Changes ADR
 0019: a request that arrives while the GPU is destroyed now waits for the
 next GPU in place of a refusal. ADR 0003 (destroy, never
-stop) and ADR 0011 (idle timeout) stay.
+stop) and ADR 0011 (idle timeout) stay. Decision 7 supersedes the create
+backoff of ADR 0003 §5 and ADR 0024 decision 11.
 
 ## Context
 
@@ -57,6 +58,14 @@ stops. Open WebUI never retries; the user sends the message again.
    gates (budget, hourly cap): desired becomes
    `RUNNING`, the streaming request is held, and the next GPU starts once
    the destroy is confirmed. Without such a request nothing starts.
+
+7. **Create retry pacing, both modes (2026-11-30).** After failed
+   creates since the last Ready, the first retry runs at once, the second
+   after 1 min, every later one after 5 min. `refused`, `cancelled` and
+   `outbid` do not count. A destroy confirmed with desired `RUNNING` runs
+   the start gate at once. This supersedes the doubling backoff of ADR 0003
+   §5 and the 1-min machine-deny rule of ADR 0024 decision 11. The hourly
+   attempt cap and the budget stay the spend bound.
 
 ## Alternatives considered
 
