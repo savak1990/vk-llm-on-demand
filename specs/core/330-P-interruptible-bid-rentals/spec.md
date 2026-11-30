@@ -192,6 +192,26 @@ shorter than detection, destroy and absence confirmation together.
   two-observation rule, so an outbid while idle destroys the instance
   before it can resume.
 
+### Retry pacing and raw status (operator, 2026-11-30)
+
+- A failed create waits before the next one: the first failure since the
+  last Ready retries at once, the second after 1 min, every later one after
+  5 min. `refused`, `cancelled` and `outbid` do not count, and failures
+  before the last Ready do not count. This replaces the doubling up to
+  30 min and the 1-min wait after a machine deny, in both rental modes
+  (ADR 0023 decision 7); the hourly cap and the budget still bound the
+  spend. In on-demand provisioning, persistent demand can therefore make
+  up to 3 creates every hour.
+- When a destroy is confirmed with desired `RUNNING`, the controller runs
+  the start gate at once instead of at the next reconcile. A failure with
+  nothing to destroy (`create_error`, `lost`) and the end of a 1-min or
+  5-min wait are still picked up by the next reconcile, up to 60 s later.
+- Every terminal status that the poll or reconcile sees is logged, except
+  by reconcile while the destroy is in progress, as
+  `controller: terminal provider status` with `actual_status`,
+  `intended_status`, `is_bid` and `status_msg`. It shows which raw values
+  Vast sends when it takes a bid GPU back.
+
 ### Records, CLI, metric
 
 - `store.Rental` gains `RentalType` and `BidPrice`, both omitted when
@@ -306,7 +326,10 @@ status DONE and the folder renamed to `330-D-`.
 ## Open questions
 
 - Q1. Which raw `actual_status` value does Vast show
-  while outbid? Assumed `stopped`. Answered by the first real outbid; if it
+  while outbid? Assumed `stopped`. On 2026-11-30 prod generation 38 (bid,
+  RTX 6000 Ada) ended during the download with a terminal status that was
+  not `stopped` (`failed_status`); the raw value was not logged then. The
+  terminal-status log line answers it on the next case. Answered by the first real outbid; if it
   differs, only the value set in the client changes.
 - Q2. Does a bid create accept `volume_info`? Answered by AC9 on a cache
   hit or seed; the CORE-180 retry without the volume covers a refusal.
@@ -326,4 +349,11 @@ status DONE and the folder renamed to `330-D-`.
 
 ## Evidence
 
-None yet.
+- 2026-11-30, `llm-dev` (`0.5.3-main.48.gb725003`): generations 3 and 5
+  rented RTX 6000 Ada at bid $0.30/h, charged $0.317/h with storage; the
+  rental records show `rentalType: interruptible`. Generation 7 (RTX PRO
+  5000, bid $0.52/h) was billed by Vast at GPU $0.52/hour, storage
+  $0.02/hour, plus per-GB download (AC9 billing).
+- 2026-11-30, prod (v0.6.0): generation 38 placed a bid with a seeded cache
+  volume, so a bid create accepts `volume_info` (Q2).
+- AC10 is not yet recorded.

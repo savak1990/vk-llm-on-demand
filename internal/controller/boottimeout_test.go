@@ -135,27 +135,18 @@ func TestBootTimerFiresThroughTheLoop(t *testing.T) {
 	}
 }
 
-func TestBackoffSkipsCancelledAndCapsAfterMachineDeny(t *testing.T) {
+func TestBackoffSkipsCancelledAndOutbid(t *testing.T) {
 	at := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	op := func(gen int, outcome string) store.Op {
 		return store.Op{Key: createOpKey(int64(gen)), Outcome: outcome, FinishedAt: &at}
 	}
-	if got := nextCreateAllowedAt([]store.Op{op(1, "cancelled")}); !got.IsZero() {
-		t.Fatalf("cancelled alone: %v, want no wait", got)
+	ops := []store.Op{op(1, "cancelled"), op(2, "outbid"), op(3, "cancelled")}
+	if got := nextCreateAllowedAt(ops); !got.IsZero() {
+		t.Fatalf("cancelled and outbid only: %v, want no wait", got)
 	}
-	ops := []store.Op{op(1, "cancelled"), op(2, "cancelled"), op(3, "cancelled"), op(4, "deadline")}
+	ops = append(ops, op(4, "deadline"), op(5, "boot_timeout"))
 	if got := nextCreateAllowedAt(ops); !got.Equal(at.Add(time.Minute)) {
-		t.Fatalf("three cancelled + deadline: %v, want 1 min", got)
-	}
-	for _, o := range []string{"deadline", "host_error", "boot_timeout"} {
-		ops := []store.Op{op(1, "failed_status"), op(2, "failed_status"), op(3, "failed_status"), op(4, o)}
-		if got := nextCreateAllowedAt(ops); !got.Equal(at.Add(time.Minute)) {
-			t.Fatalf("latest %s: %v, want 1 min", o, got)
-		}
-	}
-	ops = []store.Op{op(1, "deadline"), op(2, "failed_status")}
-	if got := nextCreateAllowedAt(ops); !got.Equal(at.Add(2 * time.Minute)) {
-		t.Fatalf("failed_status after deadline: %v, want 2 min", got)
+		t.Fatalf("two real failures among skipped ones: %v, want 1 min", got)
 	}
 }
 

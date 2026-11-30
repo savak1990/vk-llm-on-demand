@@ -7,7 +7,8 @@ Supersedes the ranking order of ADR 0018 §1 (profile order now comes
 before session cost; session cost still ranks the offers inside one
 profile) and the CORE-300 exclusion of an automatic VRAM fit check.
 Changes the default `maxHourlyPriceUSD` from $0.80 to $0.70.
-Amends ADR 0003 §5 (backoff after a machine deny, decision 11). ADR 0014 (the
+Amends ADR 0003 §5 (backoff after a machine deny, decision 11); the
+backoff part of decision 11 is superseded by ADR 0023 decision 7. ADR 0014 (the
 cache preference), ADR 0022 (the model) and ADR 0023 (bid prices) stay.
 
 ## Context

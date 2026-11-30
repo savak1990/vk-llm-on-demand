@@ -424,6 +424,9 @@ func TestGetOutbidInstance(t *testing.T) {
 	if inst.Status != provider.StatusOutbid || !inst.IsBid {
 		t.Fatalf("Status=%v IsBid=%v, want StatusOutbid and true", inst.Status, inst.IsBid)
 	}
+	if inst.RawStatus != "stopped" || inst.IntendedStatus != "running" {
+		t.Fatalf("RawStatus=%q IntendedStatus=%q, want stopped and running", inst.RawStatus, inst.IntendedStatus)
+	}
 }
 
 func TestSearchDecodesMinBid(t *testing.T) {

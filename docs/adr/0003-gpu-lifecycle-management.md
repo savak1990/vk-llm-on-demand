@@ -11,7 +11,9 @@ provisioning (§2 "demand") applies only to on-demand mode (ADR 0010).
 The §5 backoff is amended by [ADR 0024](0024-gpu-requirements-derived-from-model-profiles.md)
 decision 11 (2026-11-29): cancelled creates do not count, and after a
 failure that denied its machine (deadline, host error, boot timeout) the
-wait is 1 minute instead of doubling.
+wait is 1 minute instead of doubling. Both are superseded by
+[ADR 0023](0023-interruptible-bid-rentals.md) decision 7 (2026-11-30): at once,
+then 1 minute, then 5 minutes.
 
 ## Context
 

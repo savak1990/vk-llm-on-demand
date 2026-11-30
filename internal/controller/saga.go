@@ -231,6 +231,9 @@ func dispatchGet(ctx context.Context, c *Controller, e effGet) {
 	if err != nil {
 		return
 	}
+	if inst.Status.Terminal() {
+		c.logTerminal(e.gen, inst)
+	}
 	if !c.confirmPollStatus(e.gen, inst.Status.Terminal()) {
 		return
 	}
@@ -239,6 +242,12 @@ func dispatchGet(ctx context.Context, c *Controller, e effGet) {
 		Status: inst.Status, StatusMsg: inst.StatusMsg,
 		SSHHost: inst.SSHHost, SSHPort: inst.SSHPort,
 	})
+}
+
+// logTerminal records Vast's raw status words, which decide how a stopped bid instance must be mapped.
+func (c *Controller) logTerminal(gen int64, inst provider.Instance) {
+	c.warn("controller: terminal provider status", "gen", gen, "instance_id", inst.ID, "actual_status", inst.RawStatus,
+		"intended_status", inst.IntendedStatus, "is_bid", inst.IsBid, "status_msg", inst.StatusMsg)
 }
 
 // confirmPollStatus holds back a terminal status until two consecutive gets
@@ -315,10 +324,10 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 	c.postEvent(Event{Kind: EvHealthOK, Gen: e.gen})
 }
 
-// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused, cancelled and outbid ones, and caps it at 1 min after a machine deny.
+// nextCreateAllowedAt paces creates after failures since the last Ready, skipping refused,
+// cancelled and outbid ones: the first retry runs at once, the second after 1 min, later ones after 5 min.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
-	var latest string
 	var lastFinish time.Time
 	for i := len(ops) - 1; i >= 0; i-- {
 		op := ops[i]
@@ -331,26 +340,19 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		if op.Outcome == "refused" || op.Outcome == "cancelled" || op.Outcome == "outbid" {
 			continue
 		}
-		if n == 0 {
-			latest = op.Outcome
-		}
 		n++
 		if op.FinishedAt != nil && op.FinishedAt.After(lastFinish) {
 			lastFinish = *op.FinishedAt
 		}
 	}
-	if n == 0 {
+	switch {
+	case n <= 1:
 		return time.Time{}
+	case n == 2:
+		return lastFinish.Add(time.Minute)
+	default:
+		return lastFinish.Add(5 * time.Minute)
 	}
-	backoff := time.Minute * time.Duration(int64(1)<<uint(n-1))
-	// These outcomes denylisted their machine, so the next attempt goes elsewhere.
-	if slices.Contains([]string{"deadline", "host_error", "boot_timeout"}, latest) {
-		backoff = time.Minute
-	}
-	if backoff > 30*time.Minute {
-		backoff = 30 * time.Minute
-	}
-	return lastFinish.Add(backoff)
 }
 
 // refusedRequest is a definitive 4xx: the provider created nothing, so a

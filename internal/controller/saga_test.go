@@ -314,25 +314,33 @@ func TestDispatchProbeLoadingPostsNothing(t *testing.T) {
 }
 
 func TestNextCreateAllowedAt(t *testing.T) {
-	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
-	if got := nextCreateAllowedAt(nil); !got.IsZero() {
-		t.Fatalf("no ops: got %v, want zero", got)
+	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	failed := func(n int) []store.Op {
+		ops := []store.Op{{Key: "create-1", Outcome: "ready", FinishedAt: &at}}
+		for i := 0; i < n; i++ {
+			ops = append(ops, store.Op{Key: createOpKey(int64(i + 2)), Outcome: "failed_status", FinishedAt: &at})
+		}
+		return ops
 	}
-	f1 := now
-	ops := []store.Op{{Key: "create-1", FinishedAt: &f1, Outcome: "provider_error"}}
-	if got := nextCreateAllowedAt(ops); !got.Equal(now.Add(time.Minute)) {
-		t.Fatalf("1 failed op: got %v, want %v", got, now.Add(time.Minute))
+	for _, c := range []struct {
+		failures int
+		wait     time.Duration
+	}{{0, 0}, {1, 0}, {2, time.Minute}, {3, 5 * time.Minute}, {6, 5 * time.Minute}} {
+		got := nextCreateAllowedAt(failed(c.failures))
+		want := time.Time{}
+		if c.wait > 0 {
+			want = at.Add(c.wait)
+		}
+		if !got.Equal(want) {
+			t.Errorf("%d failures since Ready: got %v, want %v", c.failures, got, want)
+		}
 	}
-	f2 := now.Add(time.Hour)
-	ops = append(ops, store.Op{Key: "create-2", FinishedAt: &f2, Outcome: "provider_error"})
-	ops = append(ops, store.Op{Key: "create-3", FinishedAt: &f2, Outcome: "provider_error"})
-	if got := nextCreateAllowedAt(ops); !got.Equal(f2.Add(4 * time.Minute)) {
-		t.Fatalf("3 failed ops: got %v, want %v", got, f2.Add(4*time.Minute))
-	}
-	f3 := now.Add(2 * time.Hour)
-	ops = append(ops, store.Op{Key: "create-4", FinishedAt: &f3, Outcome: "ready"})
-	if got := nextCreateAllowedAt(ops); !got.IsZero() {
-		t.Fatalf("ready resets: got %v, want zero", got)
+	early := append([]store.Op{
+		{Key: "create-0", Outcome: "failed_status", FinishedAt: &at},
+		{Key: "create-00", Outcome: "deadline", FinishedAt: &at},
+	}, failed(1)...)
+	if got := nextCreateAllowedAt(early); !got.IsZero() {
+		t.Errorf("failures before the last Ready must not count: got %v", got)
 	}
 }
 

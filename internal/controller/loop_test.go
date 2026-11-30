@@ -535,7 +535,8 @@ func TestStartGate(t *testing.T) {
 		{"balance unknown", func(*store.Document) {}, true, ErrGPUUnavailable, store.DesiredStopped},
 		{"budget exhausted", func(d *store.Document) { d.Ledger.TotalUSD = 30 }, false, ErrGPUUnavailable, store.DesiredStopped},
 		{"create backoff", func(d *store.Document) {
-			d.Ops = append(d.Ops, store.Op{Key: createOpKey(1), FinishedAt: &failed, Outcome: "create_error"})
+			d.Ops = append(d.Ops, store.Op{Key: createOpKey(1), FinishedAt: &failed, Outcome: "create_error"},
+				store.Op{Key: createOpKey(2), FinishedAt: &failed, Outcome: "create_error"})
 		}, false, nil, store.DesiredRunning},
 	}
 	for _, tc := range cases {

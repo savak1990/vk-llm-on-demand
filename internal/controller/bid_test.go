@@ -329,3 +329,66 @@ func TestWorkerFailedBidLabelsInterrupted(t *testing.T) {
 		t.Fatalf("rental = %+v, want interrupted", r)
 	}
 }
+
+func TestFirstFailureRetriesAtOnce(t *testing.T) {
+	h := newHarness(t)
+	h.prov.SetOffers(offersOnMachines(2)...)
+	h.prov.SetStatusSequence(1, provider.StatusExited, provider.StatusExited)
+	h.worker.SetProbeSequence(ProbeLoading)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(20 * time.Second))
+	doc, _, _ := h.store.Load(context.Background())
+	if op := findOp(&doc, createOpKey(1)); op == nil || op.Outcome != "failed_status" {
+		t.Fatalf("create-1 = %+v, want failed_status", op)
+	}
+	if n := h.prov.Calls("create"); n != 2 {
+		t.Fatalf("creates by t+20s = %d, want 2: the first retry must not wait for the reconcile tick", n)
+	}
+}
+
+func TestTerminalStatusIsLoggedRaw(t *testing.T) {
+	h := buildHarness(t)
+	logs := captureLog(h.ctl)
+	h.run()
+	h.prov.SetOffers(offersOnMachines(1)...)
+	h.prov.SetStatusSequence(1, provider.StatusExited, provider.StatusExited)
+	h.worker.SetProbeSequence(ProbeLoading)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(15 * time.Second))
+	got := logs.lines(`"controller: terminal provider status"`)
+	if len(got) == 0 {
+		t.Fatal("no terminal provider status line")
+	}
+	for _, k := range []string{"gen=1", "instance_id=1", "actual_status=", "intended_status=", "is_bid=false", "status_msg="} {
+		if !strings.Contains(got[0], k) {
+			t.Fatalf("line %q lacks %s", got[0], k)
+		}
+	}
+}
+
+func TestTerminalStatusNotLoggedWhileDestroying(t *testing.T) {
+	h := buildHarness(t)
+	logs := captureLog(h.ctl)
+	h.run()
+	h.prov.SetOffers(offersOnMachines(1)...)
+	h.prov.SetStatusSequence(1, provider.StatusExited, provider.StatusExited)
+	h.prov.FailDestroy(100)
+	h.worker.SetProbeSequence(ProbeLoading)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(5 * time.Minute))
+	if s := h.ctl.Status(); s.State != Destroying {
+		t.Fatalf("state %v, want Destroying while the destroy keeps failing", s.State)
+	}
+	if got := logs.lines(`"controller: terminal provider status"`); len(got) != 2 {
+		t.Fatalf("%d terminal status lines, want the 2 poll observations and none from reconcile during the destroy", len(got))
+	}
+}

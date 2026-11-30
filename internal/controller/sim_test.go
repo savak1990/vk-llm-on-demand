@@ -1125,24 +1125,24 @@ func TestAC13_StartupTimeout(t *testing.T) {
 		t.Fatalf("MachineDenylist = %+v, want {42, until t=4500}", doc.MachineDenylist)
 	}
 
-	h.Settle(t0.Add(960 * time.Second))
+	h.Settle(t0.Add(930 * time.Second))
 	if h.prov.Calls("search") != 2 {
-		t.Fatalf("Calls(search) = %d at t=960, want 2 (backoff-paced retry)", h.prov.Calls("search"))
+		t.Fatalf("Calls(search) = %d at t=930, want 2 (the first retry runs at once)", h.prov.Calls("search"))
 	}
 	snap := h.ctl.Status()
 	if snap.Public != "STOPPED" || snap.Desired != store.DesiredStopped || snap.Unavailable != "no_offer" {
 		t.Fatalf("snapshot = %+v, want STOPPED/STOPPED/no_offer", snap)
 	}
 
-	// Inside the no_offer backoff window (960 to 1020), Start is denied
+	// Inside the no_offer backoff window (900 to 960), Start is denied
 	// outright rather than restarting a search the denylist would refuse anyway.
-	h.Settle(t0.Add(990 * time.Second))
+	h.Settle(t0.Add(940 * time.Second))
 	snap2, err := h.ctl.Start(context.Background())
 	if !errors.Is(err, ErrGPUUnavailable) {
-		t.Fatalf("Start at t=990 err = %v, want ErrGPUUnavailable", err)
+		t.Fatalf("Start at t=940 err = %v, want ErrGPUUnavailable", err)
 	}
 	if snap2.Public != "STOPPED" || snap2.Unavailable != "no_offer" {
-		t.Fatalf("snapshot at t=990 = %+v, want STOPPED/no_offer", snap2)
+		t.Fatalf("snapshot at t=940 = %+v, want STOPPED/no_offer", snap2)
 	}
 	if h.prov.Calls("create") != 1 || h.prov.Calls("search") != 2 {
 		t.Fatalf("create=%d search=%d, want 1/2 (denied, no new search)", h.prov.Calls("create"), h.prov.Calls("search"))
@@ -1607,28 +1607,19 @@ func TestAC22_TerminalStatus(t *testing.T) {
 		t.Fatalf("Public at t=15 = %q, want FAILED", snap.Public)
 	}
 
-	h.Settle(t0.Add(20 * time.Second)) // t=21: the retry succeeds
+	h.Settle(t0.Add(20 * time.Second)) // t=21: the destroy retry succeeds and the first create retry runs at once
 	if h.prov.Calls("destroy") != 2 {
 		t.Fatalf("Calls(destroy) at t=21 = %d, want 2", h.prov.Calls("destroy"))
 	}
 	snap := h.ctl.Status()
-	if snap.Public != "STOPPED" {
-		t.Fatalf("Public at t=21 = %q, want STOPPED", snap.Public)
+	if h.prov.Calls("search") != 2 {
+		t.Fatalf("Calls(search) at t=21 = %d, want 2", h.prov.Calls("search"))
 	}
 	if snap.Desired != store.DesiredRunning {
 		t.Fatalf("Desired = %q, want RUNNING", snap.Desired)
 	}
 	if got := counterDelta(provisionAttemptsTotal.WithLabelValues("failed_status"), beforeFailedStatus); got != 1 {
 		t.Fatalf("provision_attempts_total{failed_status} delta = %v, want 1", got)
-	}
-
-	h.Settle(t0.Add(118 * time.Second)) // t=119: still backed off
-	if h.prov.Calls("search") != 1 {
-		t.Fatalf("Calls(search) before t=120 = %d, want still 1", h.prov.Calls("search"))
-	}
-	h.Settle(t0.Add(119 * time.Second)) // t=120
-	if h.prov.Calls("search") != 2 {
-		t.Fatalf("Calls(search) at t=120 = %d, want 2", h.prov.Calls("search"))
 	}
 }
 
@@ -1683,23 +1674,22 @@ func TestAC24_AttemptsCap(t *testing.T) {
 		t.Fatalf("Calls(create) right after t=0 = %d, want 1", h.prov.Calls("create"))
 	}
 
-	h.Settle(t0.Add(959 * time.Second))
+	h.Settle(t0.Add(899 * time.Second))
 	if h.prov.Calls("create") != 1 {
-		t.Fatalf("Calls(create) before t=960 = %d, want 1", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) before t=900 = %d, want 1", h.prov.Calls("create"))
 	}
-	h.Settle(t0.Add(960 * time.Second))
+	// The first retry runs at once, the second after 1 min.
+	h.Settle(t0.Add(905 * time.Second))
 	if h.prov.Calls("create") != 2 {
-		t.Fatalf("Calls(create) at t=960 = %d, want 2", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) at t=905 = %d, want 2", h.prov.Calls("create"))
 	}
-
-	// A deadline denylists its machine, so the backoff stays at 1 min instead of doubling.
-	h.Settle(t0.Add(1919 * time.Second))
+	h.Settle(t0.Add(1855 * time.Second))
 	if h.prov.Calls("create") != 2 {
-		t.Fatalf("Calls(create) before t=1920 = %d, want 2", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) at t=1855 = %d, want 2", h.prov.Calls("create"))
 	}
-	h.Settle(t0.Add(1920 * time.Second))
+	h.Settle(t0.Add(1865 * time.Second))
 	if h.prov.Calls("create") != 3 {
-		t.Fatalf("Calls(create) at t=1920 = %d, want 3", h.prov.Calls("create"))
+		t.Fatalf("Calls(create) at t=1865 = %d, want 3", h.prov.Calls("create"))
 	}
 
 	h.Settle(t0.Add(2880 * time.Second))
@@ -2205,8 +2195,8 @@ func TestRentalRecordFailedStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(doc.Rentals) != 1 {
-		t.Fatalf("len(Rentals) = %d, want 1", len(doc.Rentals))
+	if len(doc.Rentals) != 2 {
+		t.Fatalf("len(Rentals) = %d, want 2 (the failed start and its immediate retry)", len(doc.Rentals))
 	}
 	r := doc.Rentals[0]
 	if r.Gen != 1 || r.Outcome != "failed_status" || r.ReadyAt != nil || r.EndedAt == nil {

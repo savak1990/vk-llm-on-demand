@@ -174,9 +174,9 @@ func TestRefusedOpsDoNotBackOff(t *testing.T) {
 	if got := nextCreateAllowedAt(ops); !got.IsZero() {
 		t.Fatalf("after refusals only: %v, want no backoff", got)
 	}
-	ops = append(ops, store.Op{Key: "create-4", Outcome: "create_error", FinishedAt: &at})
+	ops = append(ops, store.Op{Key: "create-4", Outcome: "create_error"}, store.Op{Key: "create-5", Outcome: "create_error", FinishedAt: &at})
 	if got := nextCreateAllowedAt(ops); !got.Equal(at.Add(time.Minute)) {
-		t.Fatalf("after one real failure: %v, want the 1-minute backoff", got)
+		t.Fatalf("after two real failures: %v, want the 1-minute backoff", got)
 	}
 }
 
