@@ -26,6 +26,7 @@ func clearControllerEnv(t *testing.T) {
 		"VKLLM_MODEL_VRAM_PER_SLOT_MIB", "VKLLM_MODEL_VRAM_OVERHEAD_MIB", "VKLLM_MODEL_PROFILES",
 		"VKLLM_SELECTION_GPU_ALLOW_LIST", "VKLLM_SELECTION_VRAM_MARGIN_MIB", "VKLLM_SELECTION_MAX_DOWNLOAD",
 		"VKLLM_LIFECYCLE_BOOT_TIMEOUT", "VKLLM_SELECTION_EXCLUDE_COUNTRIES",
+		"VKLLM_PROVIDER_RENTAL_TYPE", "VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT",
 	} {
 		t.Setenv(k, "")
 	}
@@ -210,6 +211,30 @@ func TestLoadControllerRejectsBadDiskCaps(t *testing.T) {
 			}
 			if _, err := LoadController(); err == nil {
 				t.Fatalf("LoadController accepted %v", env)
+			}
+		})
+	}
+}
+
+func TestLoadControllerRental(t *testing.T) {
+	clearControllerEnv(t)
+	c, err := LoadController()
+	if err != nil {
+		t.Fatalf("defaults: %v", err)
+	}
+	if c.RentalType != "ondemand" || c.BidMarginPercent != 10 {
+		t.Fatalf("defaults = %q %d, want ondemand 10", c.RentalType, c.BidMarginPercent)
+	}
+	t.Setenv("VKLLM_PROVIDER_RENTAL_TYPE", "interruptible")
+	t.Setenv("VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT", "25")
+	if c, err = LoadController(); err != nil || c.RentalType != "interruptible" || c.BidMarginPercent != 25 {
+		t.Fatalf("set = %q %d %v", c.RentalType, c.BidMarginPercent, err)
+	}
+	for _, bad := range [][2]string{{"VKLLM_PROVIDER_RENTAL_TYPE", "bid"}, {"VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT", "101"}, {"VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT", "-1"}} {
+		t.Run(bad[0]+"="+bad[1], func(t *testing.T) {
+			t.Setenv(bad[0], bad[1])
+			if _, err := LoadController(); err == nil {
+				t.Fatalf("want error for %s=%s", bad[0], bad[1])
 			}
 		})
 	}

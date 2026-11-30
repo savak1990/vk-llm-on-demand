@@ -18,6 +18,9 @@ type Controller struct {
 
 	ProviderFilter ProviderFilter
 
+	RentalType       string
+	BidMarginPercent int
+
 	IdleShutdownEnabled          bool
 	IdleShutdownTimeout          time.Duration
 	ShutdownDrainTimeout         time.Duration
@@ -102,6 +105,17 @@ func LoadController() (Controller, error) {
 		return Controller{}, err
 	}
 	c.ProviderFilter.Geolocation = envStringList("VKLLM_PROVIDER_FILTER_GEOLOCATION")
+
+	c.RentalType = envString("VKLLM_PROVIDER_RENTAL_TYPE", "ondemand")
+	if c.RentalType != "ondemand" && c.RentalType != "interruptible" {
+		return Controller{}, fmt.Errorf("config: VKLLM_PROVIDER_RENTAL_TYPE must be ondemand or interruptible, got %q", c.RentalType)
+	}
+	if c.BidMarginPercent, err = envInt("VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT", 10); err != nil {
+		return Controller{}, err
+	}
+	if c.BidMarginPercent < 0 || c.BidMarginPercent > 100 {
+		return Controller{}, fmt.Errorf("config: VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT must be 0 to 100, got %d", c.BidMarginPercent)
+	}
 
 	if c.IdleShutdownEnabled, err = envBool("VKLLM_LIFECYCLE_IDLE_SHUTDOWN_ENABLED", true); err != nil {
 		return Controller{}, err
