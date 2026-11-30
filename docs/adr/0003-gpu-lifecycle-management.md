@@ -13,7 +13,9 @@ decision 11 (2026-11-29): cancelled creates do not count, and after a
 failure that denied its machine (deadline, host error, boot timeout) the
 wait is 1 minute instead of doubling. Both are superseded by
 [ADR 0023](0023-interruptible-bid-rentals.md) decision 7 (2026-11-30): at once,
-then 1 minute, then 5 minutes.
+then 1 minute, then 5 minutes. The default attempt budget is 10 per hour,
+not 3, since [ADR 0026](0026-prewarm-and-model-state-for-open-webui.md)
+(2026-11-30).
 
 ## Context
 

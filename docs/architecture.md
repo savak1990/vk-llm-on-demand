@@ -369,6 +369,7 @@ renders it directly, with no GHCR package (ADR 0020).
 | [0021](adr/0021-installations-are-argo-applications-from-one-chart.md) | Every installation is an Argo CD Application of one chart; dev tracks the newest build | Accepted |
 | [0022](adr/0022-inkling-2-mini-model.md) | Inkling 2 Mini Q8_0 as `inkling-2-mini`; CUDA flash-attention build floor | Accepted |
 | [0024](adr/0024-gpu-requirements-derived-from-model-profiles.md) | GPU requirements derived from the model and ordered runtime profiles; host blacklist and fast failure | Accepted |
+| [0026](adr/0026-prewarm-and-model-state-for-open-webui.md) | Prewarm on a marked `/v1/models`; 10-min first idle window; GPU state, Load and Eject for Open WebUI on cluster-internal paths | Proposed |
 
 ## 13. Unresolved
 

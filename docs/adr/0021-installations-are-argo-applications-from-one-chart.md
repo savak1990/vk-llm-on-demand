@@ -5,7 +5,9 @@
 Accepted (2026-11-27). Supersedes the rejected alternative "A dev namespace
 deployed by CI" in [ADR 0008](0008-release-pipeline-and-chart.md) and the
 "one installation per provider account" rule in `docs/testing-strategy.md`.
-Implemented by CORE-280.
+Implemented by CORE-280. §7's last sentence is amended by
+[ADR 0026](0026-prewarm-and-model-state-for-open-webui.md) §8: Open WebUI
+lists the dev model to admins and granted users only.
 
 ## Context
 
