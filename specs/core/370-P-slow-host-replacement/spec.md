@@ -16,7 +16,7 @@ adrs: ["0027", "0003", "0024", "0026"]
 **Risk:** medium — a wrong verdict replaces a healthy GPU; a missed one keeps a slow GPU
 **Estimated effort:** 1.5 days
 **Recommended model:** standard
-**Depends on:** [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-220](../220-D-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-330](../330-P-interruptible-bid-rentals/spec.md), [CORE-340](../340-P-prewarm-on-client-open/spec.md), [CORE-350](../350-D-model-derived-gpu-selection/spec.md)
+**Depends on:** [CORE-050](../050-D-gpu-lifecycle-controller/spec.md), [CORE-220](../220-D-automatic-gpu-start/spec.md), [CORE-310](../310-D-cold-start-recording/spec.md), [CORE-330](../330-P-interruptible-bid-rentals/spec.md), [CORE-340](../340-D-prewarm-on-client-open/spec.md), [CORE-350](../350-D-model-derived-gpu-selection/spec.md)
 
 ## Problem
 
