@@ -51,7 +51,7 @@ rental:
 
 # A page load in Open WebUI starts this installation's GPU when the chat
 # connection sends X-VKLLM-Prewarm (chat/values.yaml OPENAI_API_CONFIGS).
-prewarm: false
+prewarm: true
 
 worker:
   image: ghcr.io/ggml-org/llama.cpp:server-cuda-b12808@sha256:c94503b4e7839fcacebc7fd04b7cef66376dc15a38e50e221e73871241a12982

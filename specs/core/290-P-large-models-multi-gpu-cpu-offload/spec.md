@@ -16,7 +16,7 @@ Ada offer with 48 CPU threads, 120.7 GB RAM and a 60 GB disk; the CPU was
 multi-GPU packs: the operator wants larger models later as a separate
 installation (ADR 0021), not as a change to the current one, and ranked
 this spike after [CORE-330](../330-P-interruptible-bid-rentals/spec.md)
-and [CORE-340](../340-P-prewarm-on-client-open/spec.md).
+and [CORE-340](../340-D-prewarm-on-client-open/spec.md).
 
 ## Problem
 
