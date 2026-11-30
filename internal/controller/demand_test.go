@@ -291,8 +291,9 @@ func TestBackoffDeferredDemandStartLogsKeyOnTick(t *testing.T) {
 	logs := captureLog(c)
 	now := c.deps.Clock.Now()
 	putDoc(t, c, func(d *store.Document) {
-		d.Generation = 1
-		d.Ops = append(d.Ops, store.Op{Key: createOpKey(1), StartedAt: now, Outcome: "failed", FinishedAt: &now})
+		d.Generation = 2
+		d.Ops = append(d.Ops, store.Op{Key: createOpKey(1), StartedAt: now, Outcome: "failed", FinishedAt: &now},
+			store.Op{Key: createOpKey(2), StartedAt: now, Outcome: "failed", FinishedAt: &now})
 	})
 	if _, err := c.Demand(context.Background(), "k1", now.Add(time.Hour)); err != nil {
 		t.Fatalf("Demand: %v", err)

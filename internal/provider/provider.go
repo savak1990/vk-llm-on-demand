@@ -156,6 +156,7 @@ type Instance struct {
 	Label, StatusMsg  string
 	Status            InstanceStatus
 	RawStatus         string
+	IntendedStatus    string
 	IsBid             bool
 	MachineID         int64
 	PublicIP, SSHHost string

@@ -176,13 +176,10 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
-		// An outbid skips the backoff, so its destroy confirmation also
-		// retries at once instead of waiting for the next reconcile tick.
+		// A retry still wanted after the destroy runs on this tick; the start gate's backoff decides whether it waits.
 		if state == Destroying && next == Idle && doc.Desired == store.DesiredRunning {
-			if op := findOp(&doc, createOpKey(doc.Generation)); op != nil && op.Outcome == "outbid" {
-				gen := doc.Generation
-				c.spawn(func() { c.postEvent(Event{Kind: EvTick, Gen: gen}) })
-			}
+			gen := doc.Generation
+			c.spawn(func() { c.postEvent(Event{Kind: EvTick, Gen: gen}) })
 		}
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {
 			result := "miss"

@@ -272,23 +272,24 @@ func (c *Client) SearchOffers(ctx context.Context, f provider.OfferFilter) ([]pr
 }
 
 type instanceDTO struct {
-	ID           provider.InstanceID `json:"id"`
-	Label        string              `json:"label"`
-	ActualStatus string              `json:"actual_status"`
-	StatusMsg    string              `json:"status_msg"`
-	MachineID    int64               `json:"machine_id"`
-	PublicIP     string              `json:"public_ipaddr"`
-	SSHHost      string              `json:"ssh_host"`
-	SSHPort      int                 `json:"ssh_port"`
-	DphTotal     float64             `json:"dph_total"`
-	StartDate    float64             `json:"start_date"`
-	IsBid        bool                `json:"is_bid"`
+	ID             provider.InstanceID `json:"id"`
+	Label          string              `json:"label"`
+	ActualStatus   string              `json:"actual_status"`
+	IntendedStatus string              `json:"intended_status"`
+	StatusMsg      string              `json:"status_msg"`
+	MachineID      int64               `json:"machine_id"`
+	PublicIP       string              `json:"public_ipaddr"`
+	SSHHost        string              `json:"ssh_host"`
+	SSHPort        int                 `json:"ssh_port"`
+	DphTotal       float64             `json:"dph_total"`
+	StartDate      float64             `json:"start_date"`
+	IsBid          bool                `json:"is_bid"`
 }
 
 func (d instanceDTO) toInstance() provider.Instance {
 	return provider.Instance{
 		ID: d.ID, Label: d.Label, StatusMsg: d.StatusMsg,
-		Status: provider.MapStatus(d.ActualStatus, d.IsBid), RawStatus: d.ActualStatus, IsBid: d.IsBid,
+		Status: provider.MapStatus(d.ActualStatus, d.IsBid), RawStatus: d.ActualStatus, IntendedStatus: d.IntendedStatus, IsBid: d.IsBid,
 		MachineID: d.MachineID, PublicIP: d.PublicIP, SSHHost: d.SSHHost, SSHPort: d.SSHPort,
 		Hourly:    provider.FromUSD(d.DphTotal),
 		StartedAt: time.Unix(int64(d.StartDate), 0),
