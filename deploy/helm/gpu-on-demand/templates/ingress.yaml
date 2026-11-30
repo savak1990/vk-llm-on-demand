@@ -26,7 +26,14 @@ spec:
     - host: {{ include "svc.host" . | quote }}
       http:
         paths:
-          - path: /
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "svc.fullname" . }}
+                port:
+                  number: {{ .Values.service.port }}
+          - path: /api/v1
             pathType: Prefix
             backend:
               service:

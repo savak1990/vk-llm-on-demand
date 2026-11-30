@@ -123,7 +123,7 @@
                 "maxDiskGB": { "type": "integer", "minimum": 1 },
                 "maxLifetime": { "type": "string" },
                 "maxInstanceSpendUSD": { "type": "number" },
-                "maxProvisionAttemptsPerHour": { "type": "integer" }
+                "maxProvisionAttemptsPerHour": { "type": "integer", "minimum": 1 }
               }
             }
           },
@@ -161,7 +161,14 @@
             "heartbeatInterval": { "type": "string" },
             "tickerInterval": { "type": "string" },
             "demandGrace": { "type": "string" },
-            "tickerPhrases": { "type": "array", "items": { "type": "string" } }
+            "tickerPhrases": { "type": "array", "items": { "type": "string" } },
+            "prewarm": {
+              "type": "object",
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "firstIdleWindow": { "type": "string" }
+              }
+            }
           }
         }
       }

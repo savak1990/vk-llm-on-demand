@@ -293,6 +293,53 @@ func TestWireMetricsCatalogComplete(t *testing.T) {
 	}
 }
 
+// TestWireRoutesModelControlToGateway proves /models/unload reaches the
+// gateway's own auth middleware through the api mux, not a 404.
+func TestWireRoutesModelControlToGateway(t *testing.T) {
+	clk := fakeclock.New(time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC))
+	prov := fakeprovider.NewSeeded(clk)
+	st := fakestore.New("test-iid")
+
+	clientKeysPath := writeTestKeyFile(t, "client-keys", "sk-vkllm-clientkey1")
+	mgmtTokensPath := writeTestKeyFile(t, "management-tokens", "sk-vkllm-mgmttoken1")
+	keys, err := auth.Load(clientKeysPath, mgmtTokensPath, clk, noopTestLogger())
+	if err != nil {
+		t.Fatalf("auth.Load: %v", err)
+	}
+	seed, err := gateway.LoadWorkerSeed(writeTestKeyFile(t, "worker-seed", "seed-bytes"), clk)
+	if err != nil {
+		t.Fatalf("gateway.LoadWorkerSeed: %v", err)
+	}
+
+	d := wireDeps{
+		Clock: clk, Provider: prov, Store: st,
+		Dialer: tunnel.NewDirect("unused:0"), ModelSize: modelsize.Fixed(1_000_000_000), Keys: keys,
+		Seed: seed, WorkerSeedFunc: func() ([]byte, error) { return seed.Bytes(), nil },
+		InstallationID: "test-iid", ModelAlias: "qwen3.6-35b-a3b",
+		Controller: config.Controller{ProvisioningMode: "explicit", MaxHourlyPriceUSD: 0.80, MaxLifetime: 12 * time.Hour, IdleShutdownTimeout: 30 * time.Minute, ReconcileInterval: 60 * time.Second, MaxProvisionAttemptsPerHour: 3, MaxDiskGB: 200, Model: testModelCfg()},
+		Budget:     config.Budget{MonthlyUSD: 30, WarnFraction: 0.8, MaxHourlyPriceUSD: 0.80},
+		Gateway:    config.Gateway{ModelAlias: "qwen3.6-35b-a3b", MaxBodyBytes: 1 << 20, MaxTokensCap: 8192, RateLimitPerKeyRPM: 60, GenerationTimeout: 10 * time.Minute},
+		Mgmt:       config.Mgmt{ProviderName: "fake", ModelAlias: "qwen3.6-35b-a3b", RateLimitPerKeyRPM: 60},
+		Worker:     testWorkerCfg(),
+		Reg:        obs.NewRegistry(), Log: noopTestLogger(),
+	}
+
+	// The gateway's auth middleware runs before anything touches the
+	// controller, so wire()'s controller never needs ctl.Run started here.
+	apiMux, _, gw, err := wire(d)
+	if err != nil {
+		t.Fatalf("wire: %v", err)
+	}
+	t.Cleanup(func() { _ = gw.Shutdown(context.Background()) })
+
+	req := httptest.NewRequest(http.MethodPost, "/models/unload", strings.NewReader(`{}`))
+	rec := httptest.NewRecorder()
+	apiMux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("POST /models/unload without a key = %d, want 401 from the gateway", rec.Code)
+	}
+}
+
 func TestWireRejectsInvalidProfile(t *testing.T) {
 	m := testModelCfg()
 	m.Profiles = append(m.Profiles, config.Profile{Slots: 0, ContextPerSlot: 4096, KVCacheType: "f16"})
