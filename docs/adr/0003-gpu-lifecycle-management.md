@@ -15,7 +15,8 @@ wait is 1 minute instead of doubling. Both are superseded by
 [ADR 0023](0023-interruptible-bid-rentals.md) decision 7 (2026-11-30): at once,
 then 1 minute, then 5 minutes. The default attempt budget is 10 per hour,
 not 3, since [ADR 0026](0026-prewarm-and-model-state-for-open-webui.md)
-(2026-11-30).
+(2026-11-30). [ADR 0027](0027-slow-host-replacement.md) adds one loss after
+Ready that keeps desired RUNNING: a slow host is replaced when idle.
 
 ## Context
 
