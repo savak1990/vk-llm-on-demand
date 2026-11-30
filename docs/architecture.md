@@ -281,7 +281,7 @@ and are set by the chart under `config.*`.
 | `lifecycle.idleShutdown.enabled` | true | `false` refused unless `maxLifetime` set |
 | `lifecycle.idleShutdown.timeout` | **30m** | rolling, from readiness and last inference end (ADR 0011) |
 | `lifecycle.shutdown.policy` | `destroy-compute` | the only MVP policy |
-| `lifecycle.shutdown.drainTimeout` | 60s | manual stop, lifetime, budget drains |
+| `lifecycle.shutdown.drainTimeout` | 60s | manual stop, lifetime, budget, slow-host swap drains |
 | `lifecycle.shutdown.allowForce` | false | `force` on stop (future) |
 | `lifecycle.startupTimeout` | 15m | create → READY |
 | `lifecycle.safety.maxInstances` | 1 | |

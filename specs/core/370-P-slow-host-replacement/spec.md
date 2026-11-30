@@ -118,7 +118,7 @@ whichever is first — the same T25/T26 row as every other drain:
 
 - desired stays RUNNING; `StartOrigin` becomes `prewarm`;
 - the rental ends with outcome `slow_host` and its tok/s;
-- shutdown-reason and provision-outcome metrics get the value `slow_host`.
+- the shutdown-reason metric gets the value `slow_host`.
 
 Then the existing path runs: Draining → Destroying, destroy retried to
 confirmation → T29 → Idle → Tick → T1 with the machine excluded. The create
@@ -128,7 +128,7 @@ today.
 
 Precedence: a stop (`vk-llm stop`, Eject, management API), the idle deadline
 and the maximum-lifetime cap win over a pending verdict — the transition
-does not fire once either guard is already due. In Serving the verdict
+does not fire once any guard is already due. In Serving the verdict
 waits; the first scrape after the last request ends (≤ 15 s) replaces.
 
 ### Host slow counter

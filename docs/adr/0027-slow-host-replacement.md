@@ -37,13 +37,15 @@ it was the cheapest offer.
    or above the floor) does. At 3, the host is blocked for 30 days with the
    existing host-block rule.
 4. **Replacement.** When a verdict is stored and the GPU is Ready with nothing
-   in flight, the controller drains and destroys it with desired kept RUNNING
-   and start origin `prewarm`; draining, rather than an immediate destroy,
-   keeps the connection open for a request that raced in before the swap
-   committed. The existing retry path searches again with the machine
-   excluded. The create runs at once, counts toward the hourly attempt cap
-   and the budget, and the new GPU follows the prewarm rules of ADR 0026
-   (never cancelled before Ready, 10-min first window).
+   in flight, the controller drains it with desired kept RUNNING and start
+   origin `prewarm` — draining, rather than an immediate destroy, keeps the
+   connection open for a request that raced in before the swap committed, for
+   up to the drain timeout, at once when nothing is in flight. The drain
+   destroys the GPU; once the destroy is confirmed the controller is Idle
+   with desired still RUNNING, so the existing retry path searches again at
+   once with the machine excluded. The create counts toward the hourly
+   attempt cap and the budget, and the new GPU follows the prewarm rules of
+   ADR 0026 (never cancelled before Ready, 10-min first window).
 5. **Precedence.** An explicit stop, Eject, the idle deadline or the maximum
    lifetime wins over a pending verdict: the GPU stops and nothing replaces
    it.
