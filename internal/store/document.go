@@ -123,6 +123,7 @@ type Offer struct {
 	HostID       int64          `json:"hostId,omitempty"`
 	GPU          string         `json:"gpu"`
 	DPH          float64        `json:"dph"`
+	BidPrice     float64        `json:"bidPrice,omitempty"`
 	InetDown     float64        `json:"inetDown"`
 	Geo          string         `json:"geo,omitempty"`
 	Prices       *OfferPrices   `json:"prices,omitempty"`

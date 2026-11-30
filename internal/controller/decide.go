@@ -706,13 +706,14 @@ func searchFilter(f Facts) provider.OfferFilter {
 		ExcludeMachineIDs:    excl,
 		ExcludeHostIDs:       blockedHosts(f.Doc, f.Now),
 		ExcludeCountries:     f.Cfg.Selection.ExcludeCountries,
+		RentalType:           f.Cfg.RentalType,
 	}
 }
 
 func storeOffer(ev Event) store.Offer {
 	o, b := ev.Offer, ev.Breakdown
 	return store.Offer{
-		MachineID: o.MachineID, HostID: o.HostID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), InetDown: o.InetDownMbps,
+		MachineID: o.MachineID, HostID: o.HostID, GPU: o.GPUName, Geo: o.Geolocation, DPH: o.Hourly.USD(), BidPrice: o.BidPrice.USD(), InetDown: o.InetDownMbps,
 		GPURAMMiB: o.GPURAMMiB, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
 		Prices: &store.OfferPrices{
 			GPUUSDPerHour: b.GPUHourly.USD(), StorageUSDPerGBMonth: o.StoragePerGBMonth.USD(),

@@ -70,6 +70,9 @@ func dispatchSearch(ctx context.Context, c *Controller, e effSearch) {
 			}
 		}
 	}
+	if interruptible(cfg) {
+		offers = slices.DeleteFunc(provider.Reprice(offers, cfg.BidMarginPercent), func(o provider.Offer) bool { return o.Hourly > f.MaxHourly })
+	}
 	ranked := offercost.Rank(offers, offercost.Inputs{ModelBytes: bytes, Horizon: horizon(cfg), DiskGB: disk})
 	if cfg.MaxInstanceSpendUSD > 0 {
 		ranked = slices.DeleteFunc(ranked, func(r offercost.Ranked) bool {
@@ -161,6 +164,8 @@ func offerAttr(key string, r offercost.Ranked, mc machineCache) slog.Attr {
 	return slog.Group(key, attrs...)
 }
 
+func interruptible(cfg config.Controller) bool { return cfg.RentalType == provider.RentalInterruptible }
+
 func horizon(cfg config.Controller) time.Duration {
 	if cfg.IdleShutdownEnabled {
 		return cfg.IdleShutdownTimeout
@@ -195,6 +200,7 @@ func dispatchCreate(ctx context.Context, c *Controller, e effCreate) {
 	}
 	key := c.deps.Worker.WorkerKey(seed, c.deps.InstallationID, e.gen)
 	req := c.deps.Worker.BuildCreate(e.offer, e.profile, e.breakdown.DiskGB, e.label, key)
+	req.BidPrice = e.offer.BidPrice
 	req.Volume = c.volumeAttachFor(ctx, e.gen)
 	id, err := c.deps.Provider.CreateInstance(ctx, req)
 	dropped := false
