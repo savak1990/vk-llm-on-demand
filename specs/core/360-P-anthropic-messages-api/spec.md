@@ -80,12 +80,12 @@ Anthropic list shape; otherwise it is the current OpenAI shape.
 2. `stream`, if present, must be a bool, else 400 `invalid_request_error`.
 3. `max_tokens` is clamped to `MaxTokensCap` and injected if absent, as
    for chat.
-4. If `thinking.budget_tokens` is not below the clamped `max_tokens`, it
-   becomes `max_tokens - 1`.
-5. The history strip below runs, then the body is re-marshalled and sent
+4. The history strip below runs, then the body is re-marshalled and sent
    with the worker key, the same as chat.
 
-`count_tokens` applies rules 1 and 5 only.
+`count_tokens` applies rules 1 and 4 only. Claude Code sends
+`thinking: {"type":"adaptive"}` with no budget and `max_tokens: 32000`;
+llama-server ignores `adaptive`, so no thinking field is changed.
 
 ### Errors
 
@@ -109,9 +109,11 @@ included:
 
 The HTTP status, the `Retry-After` header and the message text stay as
 on the OpenAI route. `backend_unavailable` keeps its text ("GPU backend
-is stopped; start it with `vk-llm start`"). An upstream error body is
-rewritten into this shape; upstream 401, 403, 3xx and 5xx still become
-502 and call `ReportUpstreamFailure`. After the response headers are
+is stopped; start it with `vk-llm start`"). An upstream 4xx body is
+always rewritten into this shape, with the upstream `error.message` kept
+(llama-server sends an integer `code`, so it is never passed through);
+upstream 401, 403, 3xx and 5xx still become 502 and call
+`ReportUpstreamFailure`. After the response headers are
 sent, an error is one event:
 
 ```
@@ -122,14 +124,15 @@ data: {"type":"error","error":{"type":"api_error","message":"<message>"}}
 ### Ready GPU
 
 The gateway forwards the request and copies the upstream response. A
-stream is copied event by event, with a flush after each event. TTFT is
-the first `content_block_delta`; tokens/s counts `content_block_delta`
+stream is copied with a flush after each read, as for chat. TTFT is
+the first byte, as for chat; tokens/s counts `content_block_delta`
 events only.
 
 ### Stopped GPU, explicit mode
 
 503 with the `backend_unavailable` text, in the Anthropic shape. A stream
-request gets the same error as one `event: error`.
+request gets the same plain 503: no response header has gone out, the
+same contract as chat.
 
 ### Stopped GPU, on-demand mode
 
@@ -146,7 +149,8 @@ A streaming request gets the hold. It uses the same queue limit,
 | 2 | progress lines in `reasoning_content` | block 1: `thinking` started; each progress line and ticker phrase is a `thinking_delta` |
 | 3 | `: keep-alive` comment | `event: ping` |
 | 4 | ready: proxy the upstream stream | close block 1, then copy the upstream stream: drop its `message_start`, add 2 to every `index` |
-| 5 | failure: progress line + `errorTail` | the reason as a last `thinking_delta`, close block 1, then `event: error` |
+| 5 | failure before ready: progress line + `errorTail` | the reason as a last `thinking_delta`, close block 1, then `event: error` |
+| 6 | failure after ready (upstream 4xx/5xx, lost connection): `errorTail` | block 1 is already closed: `event: error` only |
 
 The visible status line and the progress prefix are the existing
 constants (`visibleStatusLine`, `progressPrefix`). The token usage in the
@@ -179,9 +183,11 @@ changes.
 
 ### Config
 
-`gitops/values.yaml`: `gateway.maxBodyBytes: 4194304`. Claude Code sends
-the full conversation on every turn; at 262144 tokens of code the body
-is about 1.1 MB. The chart default stays 1 MiB.
+`gitops/values.yaml`: `gateway.maxBodyBytes: 4194304`, and one line in
+`gitops/templates/application.yaml` that passes it to the chart. Claude
+Code sends the full conversation on every turn; its first request is
+about 82 KB and 23k tokens, and at 262144 tokens of code the body is
+about 1.1 MB. The chart default stays 1 MiB.
 
 ### README
 
@@ -217,9 +223,9 @@ CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
 ## Implementation steps
 
-1. Record one real `/v1/messages` stream (text, thinking and a tool call)
-   from the CPU twin image into `internal/gateway/testdata/` as the
-   fixture for the copy and rewrite tests.
+1. Commit the real text stream recorded from the CPU twin image
+   (`internal/gateway/testdata/anthropic_stream.txt`). Thinking and
+   `tool_use` events in tests use the same framing.
 2. Anthropic error writer and the status-to-type map; choose the shape
    per request in the middleware and handlers.
 3. `/v1/models` header switch.
@@ -242,9 +248,8 @@ CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
   the Anthropic shape and type from the table.
 - AC3. `/v1/models` with `anthropic-version: 2023-06-01` returns the
   Anthropic list; without it, the current body unchanged.
-- AC4. Explicit mode, stopped GPU: a non-streaming request gets 503
-  `api_error` with the `backend_unavailable` text; a streaming one gets
-  one `event: error` with the same text.
+- AC4. Explicit mode, stopped GPU: a request, streaming or not, gets a
+  plain 503 `api_error` with the `backend_unavailable` text.
 - AC5. On-demand, stopped GPU, non-streaming: 503 with `Retry-After` and
   one `Demand` call.
 - AC6. On-demand, stopped GPU, streaming, fake clock: the client gets
@@ -261,8 +266,11 @@ CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 - AC9. `count_tokens` on a ready GPU forwards and leaves `inFlight` and
   the activity time unchanged; on a stopped GPU it returns 404 with no
   `Demand` call.
-- AC10. `thinking.budget_tokens: 32000` with `max_tokens: 64000` and cap
-  16384 reaches the worker as 16383 and 16384.
+- AC10. A held stream whose upstream answers 400, and one whose upstream
+  connection drops after the first event, end with one `event: error`
+  and no `thinking_delta` after block 1 closed. An upstream 400 on a
+  ready GPU reaches the client as 400 `invalid_request_error` with the
+  upstream message.
 - AC11. Manual, on `llm-dev`: Claude Code with the README env block runs
   one cold start through the hold (the status line is visible), then
   one task that reads a file and edits it with tool calls.
@@ -276,10 +284,20 @@ CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
 ## Open questions
 
-None. If Claude Code rejects a `thinking` block with no `signature`,
-AC11 shows it; the fix is an empty `signature_delta` before
-`content_block_stop`.
+None.
 
 ## Evidence
 
-None yet.
+2026-11-30, local probes, no GPU:
+
+- `claude -p` with the README env block against a logging listener sent
+  `HEAD /api/hello` and streaming `POST /v1/messages?beta=true` only
+  (82 KB body, 20 tools, `max_tokens: 32000`,
+  `thinking: {"type":"adaptive","display":"omitted"}`, `system` entries
+  inside `messages`). No `count_tokens`, no non-streaming call.
+- The same listener served a hand-built held stream (status text block
+  0, thinking block 1 with no signature, the recorded stream shifted by
+  2). Claude Code printed the answer with no error. On `--continue` it
+  resent block 0 and block 1 unchanged, with `signature: ""`.
+- The CPU twin (b12808) parsed that real Claude Code body and counted
+  22,941 tokens on `count_tokens`.
