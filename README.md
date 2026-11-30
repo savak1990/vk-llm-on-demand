@@ -467,12 +467,13 @@ Notes:
 
 **Prewarm on TUI open.** OpenCode sends nothing until the first prompt. A
 TUI plugin can start the GPU when OpenCode opens. Create
-`~/.config/opencode/plugins/vk-llm-prewarm/tui.ts`:
+`~/.config/opencode/plugins/vk-llm-prewarm/tui.ts`, using the same host as
+the provider's `baseURL` above:
 
 ```ts
 export default {
   async setup() {
-    await fetch(`${process.env.VK_LLM_BASE_URL}/v1/models`, {
+    await fetch("https://llm.lab.example.com/v1/models", {
       headers: {
         Authorization: `Bearer ${process.env.VK_LLM_INFERENCE_KEY}`,
         "X-VKLLM-Prewarm": "1",
