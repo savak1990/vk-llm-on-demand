@@ -49,7 +49,7 @@ config:
       maxDiskGB: 200
       maxLifetime: 12h
       maxInstanceSpendUSD: 0
-      maxProvisionAttemptsPerHour: 3
+      maxProvisionAttemptsPerHour: 10
   budget:
     monthlyUSD: 35
     maxMonthlyUSD: 100
@@ -79,6 +79,10 @@ config:
     tickerInterval: 30s
     demandGrace: 60s
     tickerPhrases: []
+    # A /v1/models call with X-VKLLM-Prewarm starts the GPU; set per installation.
+    prewarm:
+      enabled: false
+      firstIdleWindow: 10m
   mgmt:
     rateLimitPerKeyRPM: 60
   tunnel:

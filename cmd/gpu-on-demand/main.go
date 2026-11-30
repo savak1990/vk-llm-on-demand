@@ -73,6 +73,20 @@ func waitAndShutdown(ctx context.Context, errs <-chan error, shutdowns ...func(c
 	return nil
 }
 
+// checkPrewarmConfig rejects a prewarm setup whose unused GPU would outlive the idle timeout.
+func checkPrewarmConfig(gw config.Gateway, ctl config.Controller) error {
+	if gw.ProvisioningMode != "on-demand" || !gw.OnDemand.PrewarmEnabled {
+		return nil
+	}
+	if !ctl.IdleShutdownEnabled {
+		return errors.New("config: VKLLM_ONDEMAND_PREWARM_ENABLED needs idle shutdown enabled, or a page load holds the GPU until maxLifetime")
+	}
+	if ctl.PrewarmFirstIdleWindow > ctl.IdleShutdownTimeout {
+		return fmt.Errorf("config: VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW (%s) must not be above VKLLM_LIFECYCLE_IDLE_SHUTDOWN_TIMEOUT (%s)", ctl.PrewarmFirstIdleWindow, ctl.IdleShutdownTimeout)
+	}
+	return nil
+}
+
 func main() {
 	slog.SetDefault(obs.NewLogger(os.Stderr, slog.LevelInfo))
 
@@ -118,6 +132,9 @@ func main() {
 		os.Exit(1)
 	}
 	gatewayCfg, err := config.LoadGateway()
+	if err == nil {
+		err = checkPrewarmConfig(gatewayCfg, controllerCfg)
+	}
 	if err != nil {
 		slog.Error("config error", "err", err)
 		os.Exit(1)

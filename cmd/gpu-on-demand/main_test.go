@@ -3,9 +3,41 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/savak1990/vk-llm-on-demand/internal/config"
 )
+
+func TestCheckPrewarmConfig(t *testing.T) {
+	on := config.Gateway{ProvisioningMode: "on-demand", OnDemand: config.OnDemand{PrewarmEnabled: true}}
+	ok := config.Controller{IdleShutdownEnabled: true, IdleShutdownTimeout: 30 * time.Minute, PrewarmFirstIdleWindow: 10 * time.Minute}
+	if err := checkPrewarmConfig(on, ok); err != nil {
+		t.Fatalf("valid prewarm config: %v", err)
+	}
+	noIdle := ok
+	noIdle.IdleShutdownEnabled = false
+	if err := checkPrewarmConfig(on, noIdle); err == nil || !strings.Contains(err.Error(), "idle shutdown") {
+		t.Fatalf("prewarm without idle shutdown: err = %v", err)
+	}
+	long := ok
+	long.PrewarmFirstIdleWindow = 45 * time.Minute
+	if err := checkPrewarmConfig(on, long); err == nil {
+		t.Fatal("prewarm window above the idle timeout: want error")
+	}
+	for _, gw := range []config.Gateway{
+		{ProvisioningMode: "on-demand"},
+		{ProvisioningMode: "explicit", OnDemand: config.OnDemand{PrewarmEnabled: true}},
+	} {
+		if err := checkPrewarmConfig(gw, noIdle); err != nil {
+			t.Fatalf("prewarm off (%q), idle off: %v", gw.ProvisioningMode, err)
+		}
+		if err := checkPrewarmConfig(gw, long); err != nil {
+			t.Fatalf("prewarm off (%q), window above timeout: %v", gw.ProvisioningMode, err)
+		}
+	}
+}
 
 // TestWaitAndShutdownOnCancel drives the shutdown-coordination logic with fake
 // shutdown funcs instead of real listeners, so it needs no sleep or network.

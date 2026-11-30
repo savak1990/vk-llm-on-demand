@@ -311,7 +311,7 @@ func (c *Controller) gateReason(state State, ev Event, doc store.Document, now t
 	if !offer && state != Idle && state != Draining && state != Destroying {
 		return ""
 	}
-	if ev.Kind == EvStart && ev.Origin == originDemand && doc.ServerFailedInRow >= maxServerFailures {
+	if ev.Kind == EvStart && originOf(ev) != originExplicit && doc.ServerFailedInRow >= maxServerFailures {
 		return "worker_failed"
 	}
 	if c.deps.Budget != nil {

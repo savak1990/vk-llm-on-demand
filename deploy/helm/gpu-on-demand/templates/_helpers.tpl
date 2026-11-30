@@ -119,6 +119,8 @@ VKLLM_ONDEMAND_HEARTBEAT_INTERVAL: {{ .Values.config.onDemand.heartbeatInterval 
 VKLLM_ONDEMAND_TICKER_INTERVAL: {{ .Values.config.onDemand.tickerInterval | quote }}
 VKLLM_ONDEMAND_DEMAND_GRACE: {{ .Values.config.onDemand.demandGrace | quote }}
 VKLLM_ONDEMAND_TICKER_PHRASES: {{ join "\n" .Values.config.onDemand.tickerPhrases | quote }}
+VKLLM_ONDEMAND_PREWARM_ENABLED: {{ .Values.config.onDemand.prewarm.enabled | quote }}
+VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW: {{ .Values.config.onDemand.prewarm.firstIdleWindow | quote }}
 VKLLM_MGMT_RATE_LIMIT_RPM: {{ .Values.config.mgmt.rateLimitPerKeyRPM | int64 | quote }}
 VKLLM_TUNNEL_DIALER: {{ .Values.config.tunnel.dialer | quote }}
 VKLLM_TUNNEL_DIRECT_ADDR: {{ .Values.config.tunnel.directAddr | quote }}

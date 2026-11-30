@@ -4,7 +4,9 @@
 
 Accepted (2026-11-01). Amends [ADR 0003](0003-gpu-lifecycle-management.md)
 §5 (idle rule, lifetime, drain) and §3 of its state names; removes
-workflow leases from ADR 0003 and ADR 0007.
+workflow leases from ADR 0003 and ADR 0007. §1 gets a first idle window
+for prewarm starts and §2 an exception for a marked `GET /v1/models`
+(presence, not activity) in [ADR 0026](0026-prewarm-and-model-state-for-open-webui.md).
 
 ## Context
 

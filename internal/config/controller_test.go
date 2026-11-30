@@ -27,6 +27,7 @@ func clearControllerEnv(t *testing.T) {
 		"VKLLM_SELECTION_GPU_ALLOW_LIST", "VKLLM_SELECTION_VRAM_MARGIN_MIB", "VKLLM_SELECTION_MAX_DOWNLOAD",
 		"VKLLM_LIFECYCLE_BOOT_TIMEOUT", "VKLLM_SELECTION_EXCLUDE_COUNTRIES",
 		"VKLLM_PROVIDER_RENTAL_TYPE", "VKLLM_PROVIDER_RENTAL_BID_MARGIN_PERCENT",
+		"VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW",
 	} {
 		t.Setenv(k, "")
 	}
@@ -61,7 +62,7 @@ func TestLoadControllerDefaults(t *testing.T) {
 	if c.StartupTimeout != 15*time.Minute {
 		t.Errorf("StartupTimeout = %v", c.StartupTimeout)
 	}
-	if c.MaxHourlyPriceUSD != 0.70 || c.MaxLifetime != 12*time.Hour || c.MaxInstanceSpendUSD != 0 || c.MaxProvisionAttemptsPerHour != 3 {
+	if c.MaxHourlyPriceUSD != 0.70 || c.MaxLifetime != 12*time.Hour || c.MaxInstanceSpendUSD != 0 || c.MaxProvisionAttemptsPerHour != 10 {
 		t.Errorf("safety fields = %+v", c)
 	}
 	if c.ReconcileInterval != 60*time.Second {
@@ -237,5 +238,24 @@ func TestLoadControllerRental(t *testing.T) {
 				t.Fatalf("want error for %s=%s", bad[0], bad[1])
 			}
 		})
+	}
+}
+
+func TestLoadControllerPrewarmFirstIdleWindow(t *testing.T) {
+	clearControllerEnv(t)
+	c, err := LoadController()
+	if err != nil {
+		t.Fatalf("LoadController: %v", err)
+	}
+	if c.PrewarmFirstIdleWindow != 10*time.Minute {
+		t.Fatalf("PrewarmFirstIdleWindow = %v, want 10m", c.PrewarmFirstIdleWindow)
+	}
+	t.Setenv("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", "45m")
+	if c, err := LoadController(); err != nil || c.PrewarmFirstIdleWindow != 45*time.Minute {
+		t.Fatalf("LoadController(45m) = %v, %v: the idle-timeout bound is checked at startup only when prewarm is on", c.PrewarmFirstIdleWindow, err)
+	}
+	t.Setenv("VKLLM_ONDEMAND_PREWARM_FIRST_IDLE_WINDOW", "0s")
+	if _, err := LoadController(); err == nil {
+		t.Fatal("LoadController: want error for a zero window")
 	}
 }

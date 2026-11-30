@@ -139,9 +139,10 @@ Google project and this repository is public, so it follows the same path.
   or R6 change.
 - R9. Removing a person MUST be one admin action (delete the user or set
   role `pending`) and MUST end their access at their next request.
-- R10. An activated `user` MUST see the chat model without an admin edit,
-  also after a model rename (`BYPASS_MODEL_ACCESS_CONTROL=true`, pinned by
-  `make gitops-check`).
+- R10. An activated `user` MUST see the production chat model once an admin
+  has made it Public in Admin > Models; after a model rename the admin
+  makes the new model Public once (`BYPASS_MODEL_ACCESS_CONTROL=false`,
+  pinned by `make gitops-check`; changed by CORE-340, ADR 0026 §8).
 
 ## Implementation steps
 

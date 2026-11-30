@@ -13,36 +13,44 @@ import (
 	"github.com/savak1990/vk-llm-on-demand/internal/controller"
 )
 
-// panicOnAnyCallController panics on every Controller method, so a
-// future change that made handleModels reach the controller at all
-// would fail immediately instead of silently passing.
-type panicOnAnyCallController struct{}
-
-func (panicOnAnyCallController) Admit(int64) (http.RoundTripper, error) {
-	panic("Admit must never be called by /v1/models")
-}
-func (panicOnAnyCallController) RequestEnd(int64) {
-	panic("RequestEnd must never be called by /v1/models")
-}
-func (panicOnAnyCallController) ObserveFirstToken(int64, time.Duration) {
-	panic("ObserveFirstToken must never be called by /v1/models")
-}
-func (panicOnAnyCallController) ReportUpstreamFailure(int64) {
-	panic("ReportUpstreamFailure must never be called by /v1/models")
-}
-func (panicOnAnyCallController) Status() controller.Snapshot {
-	panic("Status must never be called by /v1/models")
-}
-func (panicOnAnyCallController) Demand(context.Context, string, time.Time) (controller.Snapshot, error) {
-	panic("Demand must never be called by /v1/models")
+// blockingController answers State at once and blocks forever on every
+// other method, so /v1/models must never wait on the controller or store.
+type blockingController struct {
+	state     controller.State
+	prewarmed chan struct{}
 }
 
-// TestModelsNeverCallsController runs the full middleware chain, not
-// just the mux, and wires in a controller that panics on all six
-// methods, so this covers "0 calls" on every one of them, not only Status.
-func TestModelsNeverCallsController(t *testing.T) {
+func (b blockingController) State() controller.State { return b.state }
+func (blockingController) Admit(int64) (http.RoundTripper, error) {
+	select {}
+}
+func (blockingController) RequestEnd(int64)                       { select {} }
+func (blockingController) ObserveFirstToken(int64, time.Duration) { select {} }
+func (blockingController) ReportUpstreamFailure(int64)            { select {} }
+func (blockingController) Status() controller.Snapshot            { select {} }
+func (blockingController) Demand(context.Context, string, time.Time) (controller.Snapshot, error) {
+	select {}
+}
+func (b blockingController) Prewarm(context.Context, string) (controller.Snapshot, error) {
+	if b.prewarmed != nil {
+		close(b.prewarmed)
+	}
+	select {}
+}
+func (blockingController) Start(context.Context) (controller.Snapshot, error) { select {} }
+func (blockingController) Stop(context.Context, bool) (controller.Snapshot, error) {
+	select {}
+}
+
+// TestModelsReadsOnlyState runs the full middleware chain, not just the
+// mux, and wires in a controller that blocks on every method but State,
+// so /v1/models must never wait on the controller or store.
+func TestModelsReadsOnlyState(t *testing.T) {
 	d := testDeps(t)
-	d.Controller = panicOnAnyCallController{}
+	d.Config.ProvisioningMode = "on-demand"
+	d.Config.OnDemand.PrewarmEnabled = true
+	prewarmed := make(chan struct{})
+	d.Controller = blockingController{state: controller.Ready, prewarmed: prewarmed}
 	g, err := New(d)
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -50,8 +58,20 @@ func TestModelsNeverCallsController(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 	req.Header.Set("Authorization", "Bearer sk-vkllm-aaaaaaaa1111")
+	req.Header.Set("X-VKLLM-Prewarm", "user-1")
 	rec := httptest.NewRecorder()
-	g.Handler().ServeHTTP(rec, req)
+	done := make(chan struct{})
+	go func() { g.Handler().ServeHTTP(rec, req); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("/v1/models waited on the controller")
+	}
+	select {
+	case <-prewarmed:
+	case <-time.After(time.Second):
+		t.Fatal("/v1/models never called Prewarm")
+	}
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
@@ -65,6 +85,9 @@ func TestModelsNeverCallsController(t *testing.T) {
 	}
 	if list.Data[0].ID != "qwen3.6-35b-a3b" {
 		t.Fatalf("data[0].id = %q, want %q", list.Data[0].ID, "qwen3.6-35b-a3b")
+	}
+	if list.Data[0].Status == nil || list.Data[0].Status.Value != "loaded" {
+		t.Fatalf("status = %+v, want loaded", list.Data[0].Status)
 	}
 }
 

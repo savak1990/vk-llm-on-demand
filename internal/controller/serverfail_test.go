@@ -116,6 +116,15 @@ func TestDemandStartRefusedAfterWorkerFailures(t *testing.T) {
 	}
 }
 
+func TestPrewarmStartRefusedAfterWorkerFailures(t *testing.T) {
+	c, _, clk, _, _ := newTestController(t)
+	doc, _ := store.NewDocument("iid")
+	doc.ServerFailedInRow = maxServerFailures
+	if r := c.gateReason(Idle, Event{Kind: EvStart, Origin: originPrewarm}, doc, clk.Now()); r != "worker_failed" {
+		t.Fatalf("prewarm start reason = %q, want worker_failed", r)
+	}
+}
+
 func TestServerFailedInRowResets(t *testing.T) {
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {

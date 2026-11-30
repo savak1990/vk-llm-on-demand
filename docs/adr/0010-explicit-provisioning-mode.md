@@ -5,6 +5,8 @@
 Accepted (2026-11-01). Supersedes [ADR 0007](0007-cold-start-api-strategy.md)
 as the MVP behaviour. ADR 0007 remains the design of the future
 `on-demand` mode. §4 is implemented by [ADR 0019](0019-on-demand-mode-progress-stream.md) (2026-11-23).
+§2 is amended by [ADR 0026](0026-prewarm-and-model-state-for-open-webui.md)
+§7: the root model-control paths start and stop the GPU in either mode.
 
 ## Context
 

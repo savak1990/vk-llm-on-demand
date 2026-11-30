@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/savak1990/vk-llm-on-demand/internal/config"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
 // Admit is T18: it only ever raises inFlight in memory — never a CAS —
@@ -94,6 +96,18 @@ func computeIdleDeadline(readyAt, lastInferenceFinishedAt *time.Time, timeout ti
 		return time.Time{}
 	}
 	return base.Add(timeout)
+}
+
+// idleDeadlineFor derives the deadline from persisted fields only, so Ready,
+// an origin upgrade and a restart all agree; zero when not yet Ready.
+func idleDeadlineFor(inst *store.Instance, origin string, cfg config.Controller) time.Time {
+	if inst == nil || inst.ReadyAt == nil {
+		return time.Time{}
+	}
+	if inst.LastInferenceFinishedAt == nil && origin == originPrewarm {
+		return inst.ReadyAt.Add(cfg.PrewarmFirstIdleWindow)
+	}
+	return computeIdleDeadline(inst.ReadyAt, inst.LastInferenceFinishedAt, cfg.IdleShutdownTimeout)
 }
 
 // ObserveFirstToken records the first_token stage once per generation;

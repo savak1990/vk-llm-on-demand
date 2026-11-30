@@ -157,7 +157,7 @@ Management calls use `GET/POST /api/v1/gpu/{start,status,stop,cost}`
 (ADR 0012 §1), replacing the superseded `/admin/v1/{warmup,status,scale,
 leases}`. `controller.reconcileInterval` stays at its 60 s default
 throughout; only the five values of R4 are overridden, restored before
-scenario 17. `lifecycle.safety.maxProvisionAttemptsPerHour` (3 default) is
+scenario 17. `lifecycle.safety.maxProvisionAttemptsPerHour` (10 default) is
 raised to 15, kind only, since this run's cold starts and failed attempts
 (scenarios 2, 9, 10, 11, 12, 14, 15) would otherwise exhaust the default
 before scenario 16; the platform run creates only twice (2, 9) and never

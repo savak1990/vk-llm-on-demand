@@ -281,6 +281,34 @@ cancelled create still counts against the attempts-per-hour cap. A start
 triggered by `vk-llm start` or the management API is never cancelled this
 way.
 
+**Prewarm.** With `config.onDemand.prewarm.enabled: true`, a `GET /v1/models`
+that carries a non-empty `X-VKLLM-Prewarm` header starts the GPU in the
+background. Open WebUI sends it on page load and on a Conduit cold launch
+(`OPENAI_API_CONFIGS` in `chat/values.yaml`); a pending user sends nothing.
+A prewarm start is never cancelled before Ready. If no prompt arrives, the
+GPU is destroyed `firstIdleWindow` (10 min) after Ready, about $0.20 at
+most; the first prompt switches to the normal 30-minute rule. That figure
+assumes a clean start: a start whose host fails (boot timeout, host error)
+retries unattended until the hourly attempt cap or the budget stops it, the
+same as any other start. It does
+nothing while the GPU drains after `vk-llm stop` or Eject, but once the
+GPU is destroyed the next model-list fetch starts it again: a page load,
+or a mouse-over of the model menu. Close the tab to keep it off.
+`vk-llm rentals` shows `prewarm` in the ORIGIN column.
+
+**Load and Eject.** Open WebUI's connection uses the `llama.cpp` provider,
+so the model menu shows a green dot while the GPU is ready, and admins get
+Eject (the same as `vk-llm stop`) in the menu and Load (the same as
+`vk-llm start`) in Admin > Settings > Models > Manage. These call
+`/models/load` and `/models/unload` with the inference key. The paths are
+served only inside the cluster; the HTTPRoute and the Ingress expose `/v1`
+and `/api/v1` only.
+
+**Model access.** `BYPASS_MODEL_ACCESS_CONTROL` is off. In Admin > Models,
+make the production model Public; grant the dev model to the people who
+test it. After a model rename, make the new model Public once, or users
+see no model.
+
 **Envoy route timeout.** In on-demand mode the Envoy route's total timeout
 must be at least 1200s (600s `config.onDemand.maxWait` + 600s
 `config.model.generationTimeout`), not the 660s that is enough in
@@ -321,11 +349,11 @@ Run the GPU lifecycle from the Actions tab, with the `gpu-control` workflow.
    `action` input set to `start`, `status`, `stop`, or `budget`.
 
 A second installation, dev, lives at `llm-dev.<domain>`, follows the
-newest build of `main`, and appears in Open WebUI as `dev-<model>`,
-starting its own GPU on the first message sent to it. Set `gpu-control`'s
-`target` input to `dev` to control it instead of production. Open WebUI's
-background tasks use the chat's own model, so a dev chat never starts
-production's GPU.
+newest build of `main`, and appears in Open WebUI as `dev-<model>` for
+admins and granted users only, starting its own GPU on the first message
+sent to it. Set `gpu-control`'s `target` input to `dev` to control it
+instead of production. Open WebUI's background tasks use the chat's own
+model, so a dev chat never starts production's GPU.
 
 To change the budget from the Actions tab, set `action` to `budget` and
 type the new amount in `monthly_usd`. Leave `monthly_usd` blank to show
@@ -439,3 +467,24 @@ Notes:
 - In on-demand mode, the first message starts the GPU. In explicit mode,
   run `vk-llm start` first; while the GPU is stopped, requests return
   `backend_unavailable` — see ["On-demand mode"](#on-demand-mode).
+
+**Prewarm on TUI open.** OpenCode sends nothing until the first prompt. A
+TUI plugin can start the GPU when OpenCode opens. Create
+`~/.config/opencode/plugins/vk-llm-prewarm/tui.ts`, using the same host as
+the provider's `baseURL` above:
+
+```ts
+export default {
+  async setup() {
+    await fetch("https://llm.lab.example.com/v1/models", {
+      headers: {
+        Authorization: `Bearer ${process.env.VK_LLM_INFERENCE_KEY}`,
+        "X-VKLLM-Prewarm": "1",
+      },
+    }).catch(() => {});
+  },
+};
+```
+
+and an empty `server.ts` next to it (`export default {};`). The plugin
+runs about 1 s after each TUI open.

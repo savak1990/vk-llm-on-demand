@@ -12,6 +12,7 @@ import (
 type rentalDoc struct {
 	Gen          int64            `json:"gen"`
 	StartedAt    time.Time        `json:"startedAt"`
+	Origin       string           `json:"origin"`
 	ReadyAt      *time.Time       `json:"readyAt"`
 	Outcome      string           `json:"outcome"`
 	Geo          string           `json:"geo"`
@@ -58,8 +59,12 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tWHERE\t$/H\tPROFILE\tVRAM\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tTOK/S\tOUTCOME")
+	_, _ = fmt.Fprintln(tw, "GEN\tSTARTED\tORIGIN\tWHERE\t$/H\tPROFILE\tVRAM\tBOOT\tDOWNLOAD\tLOAD\tTOTAL\tTOK/S\tOUTCOME")
 	for _, r := range rentals {
+		origin := r.Origin
+		if origin == "" {
+			origin = "explicit"
+		}
 		download := stageMMSS(r.Stages, "download")
 		if download != "-" && r.DownloadMBps > 0 {
 			download += fmt.Sprintf(" %.1fMB/s", r.DownloadMBps)
@@ -87,8 +92,8 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 		if r.BidPrice > 0 {
 			price += fmt.Sprintf(" (bid %.2f)", r.BidPrice)
 		}
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, price, profile, vram,
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", origin, r.Geo, price, profile, vram,
 			stageMMSS(r.Stages, "boot"), download, stageMMSS(r.Stages, "load"), total, speed, outcome)
 	}
 	_ = tw.Flush()

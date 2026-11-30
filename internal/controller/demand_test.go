@@ -227,6 +227,151 @@ func TestExpiredDemandWhileDestroyingRetriesLater(t *testing.T) {
 	}
 }
 
+func TestPrewarmStartsWithPrewarmOrigin(t *testing.T) {
+	c, prov := newOnDemandController(t)
+	prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000})
+	if _, err := c.Prewarm(context.Background(), "k1"); err != nil {
+		t.Fatalf("Prewarm: %v", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.StartOrigin != originPrewarm || doc.Desired != store.DesiredRunning {
+		t.Fatalf("origin=%q desired=%q, want prewarm RUNNING", doc.StartOrigin, doc.Desired)
+	}
+}
+
+func TestPrewarmExplicitModeDoesNothing(t *testing.T) {
+	c, _, _, _, _ := newTestController(t)
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrBackendUnavailable) {
+		t.Fatalf("err = %v, want ErrBackendUnavailable", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired == store.DesiredRunning {
+		t.Fatal("explicit mode: prewarm must not set desired RUNNING")
+	}
+}
+
+func TestPrewarmWhileDrainingDoesNothing(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Draining, 3
+	putDoc(t, c, func(d *store.Document) {
+		d.Generation = 3
+		d.Desired = store.DesiredStopped
+		d.Instance = &store.Instance{State: Draining.String(), Label: "vkllm:iid:3", ProviderID: "9"}
+	})
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("err = %v, want ErrDraining", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredStopped {
+		t.Fatalf("desired = %q, want STOPPED", doc.Desired)
+	}
+}
+
+func TestDestroyRefusesPrewarmButNotDemand(t *testing.T) {
+	destroying := func(d *store.Document) {
+		d.Generation = 3
+		d.Desired = store.DesiredStopped
+		d.Instance = &store.Instance{State: Destroying.String(), Label: "vkllm:iid:3", ProviderID: "9"}
+	}
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Destroying, 3
+	putDoc(t, c, destroying)
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("Prewarm err = %v, want ErrDraining", err)
+	}
+	if doc, _, _ := c.deps.Store.Load(context.Background()); doc.Desired != store.DesiredStopped {
+		t.Fatalf("after Prewarm desired = %q, want STOPPED", doc.Desired)
+	}
+	if _, err := c.Demand(context.Background(), "k1", c.deps.Clock.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("Demand err = %v, want nil", err)
+	}
+	if doc, _, _ := c.deps.Store.Load(context.Background()); doc.Desired != store.DesiredRunning {
+		t.Fatalf("after Demand desired = %q, want RUNNING (the next GPU follows)", doc.Desired)
+	}
+}
+
+// Open WebUI re-fetches models right after Eject; that prewarm must not undo the stop.
+func TestPrewarmDoesNotReviveStoppedCreatingStart(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Creating, 3
+	putDoc(t, c, creatingStoppedDoc(originExplicit))
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("err = %v, want ErrDraining", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredStopped || doc.StartOrigin != originExplicit {
+		t.Fatalf("origin %q desired %q, want explicit STOPPED", doc.StartOrigin, doc.Desired)
+	}
+}
+
+func TestPrewarmAfterStopWithStaleStateKeepsStopped(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Booting, 3
+	putDoc(t, c, func(d *store.Document) {
+		bootingDoc(originPrewarm)(d)
+		d.Desired = store.DesiredStopped
+		d.Instance.State = Destroying.String()
+	})
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("err = %v, want ErrDraining", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredStopped {
+		t.Fatalf("desired = %q, want STOPPED", doc.Desired)
+	}
+}
+
+func TestChatDemandKeepsPrewarmOrigin(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Booting, 3
+	putDoc(t, c, bootingDoc(originPrewarm))
+	if _, err := c.Demand(context.Background(), "k1", c.deps.Clock.Now().Add(time.Minute)); err != nil {
+		t.Fatalf("Demand: %v", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.StartOrigin != originPrewarm {
+		t.Fatalf("StartOrigin = %q, want prewarm", doc.StartOrigin)
+	}
+	c.deps.Clock.(interface{ Advance(time.Duration) }).Advance(2 * time.Minute)
+	c.cancelUnattendedStart(context.Background())
+	if c.stateNow() != Booting {
+		t.Fatalf("state = %v, want Booting: a prewarm start is never cancelled", c.stateNow())
+	}
+}
+
+func TestExplicitStartOnPrewarmGPUMovesStoredDeadlineAndTimer(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.deps.Config.PrewarmFirstIdleWindow = 10 * time.Minute
+	ready := c.deps.Clock.Now().Add(-time.Minute)
+	short := ready.Add(10 * time.Minute)
+	c.state, c.generation = Ready, 3
+	putDoc(t, c, func(d *store.Document) {
+		d.Generation = 3
+		d.Desired = store.DesiredRunning
+		d.StartOrigin = originPrewarm
+		d.Instance = &store.Instance{State: Ready.String(), Label: "vkllm:iid:3", ProviderID: "9", ReadyAt: &ready, IdleDeadline: &short}
+	})
+	if _, err := c.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	want := ready.Add(30 * time.Minute)
+	if !doc.Instance.IdleDeadline.Equal(want) {
+		t.Fatalf("stored IdleDeadline = %v, want %v", doc.Instance.IdleDeadline, want)
+	}
+	if at, ok := timerAt(c, timerIdle); !ok || !at.Equal(want) {
+		t.Fatalf("idle timer = %v (armed %v), want %v", at, ok, want)
+	}
+}
+
+func TestStateReadsMemoryOnly(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state = Loading
+	if got := c.State(); got != Loading {
+		t.Fatalf("State() = %v, want Loading", got)
+	}
+}
+
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer

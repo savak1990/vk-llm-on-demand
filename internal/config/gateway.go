@@ -27,6 +27,7 @@ type OnDemand struct {
 	TickerInterval    time.Duration
 	DemandGrace       time.Duration
 	TickerPhrases     []string
+	PrewarmEnabled    bool
 }
 
 func LoadGateway() (Gateway, error) {
@@ -79,6 +80,9 @@ func LoadGateway() (Gateway, error) {
 		return Gateway{}, err
 	}
 	if g.OnDemand.DemandGrace, err = envDuration("VKLLM_ONDEMAND_DEMAND_GRACE", 60*time.Second); err != nil {
+		return Gateway{}, err
+	}
+	if g.OnDemand.PrewarmEnabled, err = envBool("VKLLM_ONDEMAND_PREWARM_ENABLED", false); err != nil {
 		return Gateway{}, err
 	}
 	for _, p := range strings.Split(envString("VKLLM_ONDEMAND_TICKER_PHRASES", ""), "\n") {

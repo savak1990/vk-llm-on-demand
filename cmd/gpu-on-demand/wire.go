@@ -91,6 +91,8 @@ func wire(d wireDeps) (http.Handler, *controller.Controller, *gateway.Gateway, e
 
 	apiMux := http.NewServeMux()
 	apiMux.Handle("/v1/", gw.Handler())
+	apiMux.Handle("/models", gw.Handler())
+	apiMux.Handle("/models/", gw.Handler())
 	apiMux.Handle("/api/v1/gpu/", obs.RequestIDMiddleware(mg))
 	return apiMux, ctl, gw, nil
 }

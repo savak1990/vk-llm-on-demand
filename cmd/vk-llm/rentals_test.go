@@ -11,7 +11,7 @@ import (
 )
 
 const rentalsJSON = `{"rentals":[
- {"gen":12,"startedAt":"2026-11-25T12:54:00Z","outcome":"failed_status","geo":"South Korea, KR","dph":0.637,
+ {"gen":12,"startedAt":"2026-11-25T12:54:00Z","origin":"prewarm","outcome":"failed_status","geo":"South Korea, KR","dph":0.637,
   "stages":{"search":0,"create":1,"boot":60}},
  {"gen":11,"startedAt":"2026-11-25T09:37:40Z","readyAt":"2026-11-25T09:44:12Z","outcome":"ready","geo":"Quebec, CA","dph":0.643,
   "stages":{"search":1,"create":1,"boot":105,"link":6,"download":285,"load":9,"ready":296},"downloadMBps":100.3,"tokensPerSecond":41.8}]}`
@@ -62,8 +62,8 @@ func TestRentalsProfileAndVRAMColumns(t *testing.T) {
 	renderRentals(&buf, withoutProfile.Rentals)
 	row := strings.Split(buf.String(), "\n")[1]
 	cols := strings.Fields(row)
-	// GEN(1) STARTED(2) UTC(1) WHERE(2) $/H(1) -> PROFILE and VRAM are cols[7] and cols[8].
-	if cols[7] != "-" || cols[8] != "-" {
+	// GEN(1) STARTED(2) UTC(1) ORIGIN(1) WHERE(2) $/H(1) -> PROFILE and VRAM are cols[8] and cols[9].
+	if cols[8] != "-" || cols[9] != "-" {
 		t.Fatalf("no-profile row = %q, want - in PROFILE and VRAM", row)
 	}
 }

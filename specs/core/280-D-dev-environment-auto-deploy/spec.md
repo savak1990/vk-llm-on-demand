@@ -177,7 +177,8 @@ for two connections.
 - R15. Dev MUST enable the ServiceMonitor and MUST NOT install alert rules
   or the dashboard.
 - R16. Open WebUI MUST list the dev model as a second model, named `dev-`
-  plus production's alias, and MUST keep production's model as the default.
+  plus production's alias, and MUST keep production's model as the default
+  (changed by CORE-340, ADR 0026 §8: listed to admins and granted users only).
 - R17. `gpu-control.yml` MUST take a `target` input (`prod` default, `dev`)
   and MUST NOT run two actions on one target at once.
 
@@ -214,7 +215,8 @@ for two connections.
 - AC5. `GET https://llm-dev.<fqdn>/api/v1/gpu/status` returns 200, and the
   deploy creates no Vast.ai instance.
 - AC6. Open WebUI shows `dev-<alias>` next to `<alias>`, with production's
-  model as the default.
+  model as the default (changed by CORE-340, ADR 0026 §8: to admins and
+  granted users only).
 - AC7. `gpu-control` with `target=dev, action=status` succeeds; with
   `target=prod` it reports production.
 

@@ -11,8 +11,8 @@ import (
 )
 
 // This package's own non-test source must never call .Start( or .Stop(
-// on anything — a guard against the gateway ever provisioning or
-// stopping the GPU directly; Demand is the controller call it is allowed.
+// outside modelctl.go, the cluster-internal Load/Eject handlers; every
+// other path reaches the controller only through Demand or Prewarm.
 func TestNoProvisioningCalls(t *testing.T) {
 	forbidden := map[string]bool{"Start": true, "Stop": true}
 	fset := token.NewFileSet()
@@ -22,7 +22,7 @@ func TestNoProvisioningCalls(t *testing.T) {
 		t.Fatalf("ReadDir: %v", err)
 	}
 	for _, e := range entries {
-		if e.IsDir() || strings.HasSuffix(e.Name(), "_test.go") || !strings.HasSuffix(e.Name(), ".go") {
+		if e.IsDir() || strings.HasSuffix(e.Name(), "_test.go") || !strings.HasSuffix(e.Name(), ".go") || e.Name() == "modelctl.go" {
 			continue
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(".", e.Name()), nil, 0)
@@ -84,7 +84,7 @@ func TestNoTunnelImport(t *testing.T) {
 	}
 }
 
-func TestControllerInterfaceHasExactlySixMethods(t *testing.T) {
+func TestControllerInterfaceHasExactlyTenMethods(t *testing.T) {
 	var methods []string
 	typ := (*Controller)(nil)
 	_ = typ // the interface's method set is checked structurally below
@@ -110,7 +110,7 @@ func TestControllerInterfaceHasExactlySixMethods(t *testing.T) {
 		}
 		return true
 	})
-	if len(methods) != 6 {
-		t.Fatalf("Controller interface has %d methods (%v), want 6", len(methods), methods)
+	if len(methods) != 10 {
+		t.Fatalf("Controller interface has %d methods (%v), want 10", len(methods), methods)
 	}
 }

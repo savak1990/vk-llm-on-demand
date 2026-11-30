@@ -125,7 +125,13 @@ open-webui:
     # The admin's email/password login stays as break-glass.
     - name: ENABLE_LOGIN_FORM
       value: "true"
-    # Without it a model with no access entry is admin-only, and every model
-    # rename hides the chat model from all users until an admin edits it.
+    # Off so the dev model can be limited to admins and granted users. A model
+    # with no access entry is admin-only: after a rename, make it Public in
+    # Admin > Models.
     - name: BYPASS_MODEL_ACCESS_CONTROL
-      value: "true"
+      value: "false"
+    # Connection keys are the indexes of openaiBaseApiUrls. llama.cpp shows the
+    # GPU state and the Load/Eject controls; the header marks a page load that
+    # a person made. Only one connection may carry it.
+    - name: OPENAI_API_CONFIGS
+      value: '{"0":{"enable":true},"1":{"enable":true,"provider":"llama.cpp","headers":{"X-VKLLM-Prewarm":"{{`{{USER_ID}}`}}"}}}'

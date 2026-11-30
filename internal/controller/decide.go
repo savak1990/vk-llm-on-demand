@@ -17,9 +17,13 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 	// T3: a Start while already provisioning or serving, with
 	// desired already RUNNING, changes nothing — not even a no-op CAS.
 	case isProvisioningOrServing(state) && ev.Kind == EvStart && f.Doc.Desired == store.DesiredRunning:
-		if originOf(ev) == originExplicit && f.Doc.StartOrigin == originDemand {
+		if originOf(ev) == originExplicit && f.Doc.StartOrigin != originExplicit && f.Doc.StartOrigin != "" {
 			return state, func(d *store.Document) error {
 				d.StartOrigin = originExplicit
+				if f.Cfg.IdleShutdownEnabled && d.Instance != nil && d.Instance.ReadyAt != nil {
+					deadline := idleDeadlineFor(d.Instance, d.StartOrigin, f.Cfg)
+					d.Instance.IdleDeadline = &deadline
+				}
 				return nil
 			}, nil
 		}
@@ -77,10 +81,10 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 		}, []Effect{effSearch{filter: searchFilter(f)}}
 
 	// T4: Start revives a not-yet-destroyed instance (Creating still
-	// desired=STOPPED, or Draining/Destroying); a gate denial is
-	// already handled above for the states where that's possible.
+	// desired=STOPPED, or Draining/Destroying); a passive prewarm never
+	// undoes a stop, and a gate denial is handled above.
 	case ((state == Creating && f.Doc.Desired == store.DesiredStopped) || state == Draining || state == Destroying) &&
-		ev.Kind == EvStart:
+		ev.Kind == EvStart && originOf(ev) != originPrewarm:
 		return state, func(d *store.Document) error {
 			if d.Instance == nil || d.Generation != f.Doc.Generation {
 				return errStale
@@ -568,7 +572,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			ready := f.Now
 			d.Instance.ReadyAt = &ready
 			if f.Cfg.IdleShutdownEnabled {
-				deadline := ready.Add(f.Cfg.IdleShutdownTimeout)
+				deadline := idleDeadlineFor(d.Instance, d.StartOrigin, f.Cfg)
 				d.Instance.IdleDeadline = &deadline
 			}
 			finishOp(d, createOpKey(d.Generation), "ready", f.Now)
