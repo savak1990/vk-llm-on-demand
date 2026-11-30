@@ -149,10 +149,8 @@ func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
 	}
 }
 
-// TestOutbidWinsOverServerFailure: the worker already spawned llama-server
-// but it never reported healthy when the outbid lands, so the terminal
-// observation could read as either a server failure or an outbid. The
-// outbid must win: no server-failure bookkeeping at all.
+// An outbid landing after server_spawn but before server_healthy must
+// resolve as outbid, with no server-failure bookkeeping.
 func TestOutbidWinsOverServerFailure(t *testing.T) {
 	h := newBidHarness(t)
 	h.prov.SetOffers(bidOffers()[0])

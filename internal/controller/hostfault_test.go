@@ -91,9 +91,7 @@ func TestHostErrorFailsFast(t *testing.T) {
 	}
 }
 
-// TestOutbidWithDaemonErrorIsNotAHostFault: a stopped bid instance can still
-// carry a stale OCI-runtime status_msg from before the outbid; that must
-// resolve as outbid, not host_error, and must not count against the host.
+// A stale OCI-runtime status_msg on a stopped bid instance is an outbid, not a host fault.
 func TestOutbidWithDaemonErrorIsNotAHostFault(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	ev := Event{Kind: EvProviderObserved, Gen: 5, Status: provider.StatusOutbid, StatusMsg: daemonErr}
