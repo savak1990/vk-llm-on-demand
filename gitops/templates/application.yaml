@@ -46,6 +46,9 @@ spec:
           gateway:
             maxTokensCap: {{ .Values.gateway.maxTokensCap | int }}
             rateLimitPerKeyRPM: {{ .Values.gateway.rateLimitPerKeyRPM | int }}
+          onDemand:
+            prewarm:
+              enabled: {{ .Values.prewarm }}
         httpRoute:
           enabled: true
         serviceMonitor:

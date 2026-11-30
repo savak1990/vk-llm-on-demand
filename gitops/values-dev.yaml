@@ -12,3 +12,4 @@ monitoring:
   dashboard: false
 smokeTest:
   enabled: true
+prewarm: true
