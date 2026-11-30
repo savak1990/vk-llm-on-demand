@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func messagesReq(body string) *http.Request {
@@ -86,5 +87,28 @@ func TestBackendUnavailableAnthropicText(t *testing.T) {
 	typ, msg := decodeAnthropicError(t, rec.Body.Bytes())
 	if rec.Code != 503 || typ != "api_error" || msg != backendUnavailableMessage {
 		t.Fatalf("code %d type %q msg %q", rec.Code, typ, msg)
+	}
+}
+
+func TestModelsAnthropicShape(t *testing.T) {
+	g := newTestGateway(t)
+	req := httptest.NewRequest(http.MethodGet, "/v1/models?limit=1000", nil)
+	req.Header.Set("Authorization", "Bearer sk-vkllm-aaaaaaaa1111")
+	req.Header.Set("anthropic-version", "2023-06-01")
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, req)
+	var got anthropicModelList
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode: %v; body %s", err, rec.Body)
+	}
+	if rec.Code != 200 || len(got.Data) != 1 || got.Data[0].Type != "model" || got.Data[0].ID != "qwen3.6-35b-a3b" ||
+		got.Data[0].DisplayName != "qwen3.6-35b-a3b" || got.HasMore || got.FirstID != "qwen3.6-35b-a3b" || got.LastID != "qwen3.6-35b-a3b" {
+		t.Fatalf("body %s", rec.Body)
+	}
+	if _, err := time.Parse(time.RFC3339, got.Data[0].CreatedAt); err != nil {
+		t.Fatalf("created_at %q: %v", got.Data[0].CreatedAt, err)
+	}
+	if strings.Contains(rec.Body.String(), `"object"`) {
+		t.Fatalf("OpenAI field leaked: %s", rec.Body)
 	}
 }
