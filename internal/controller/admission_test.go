@@ -238,3 +238,24 @@ func TestReportUpstreamFailureRecoversPostsNothing(t *testing.T) {
 		t.Fatal("a recovered probe must not post WorkerFailed")
 	}
 }
+
+func TestTransportDoesNotAdmit(t *testing.T) {
+	c := readyController(t)
+	rt, err := c.Transport(3)
+	if err != nil || rt == nil {
+		t.Fatalf("Transport: rt=%v err=%v", rt, err)
+	}
+	if c.inFlight != 0 || c.state != Ready {
+		t.Fatalf("inFlight=%d state=%v", c.inFlight, c.state)
+	}
+	if _, pending := c.pendingActivity(); pending {
+		t.Fatal("Transport recorded activity")
+	}
+	if _, err := c.Transport(99); !errors.Is(err, ErrBackendUnavailable) {
+		t.Fatalf("stale gen: %v", err)
+	}
+	c.state = Idle
+	if _, err := c.Transport(3); !errors.Is(err, ErrBackendUnavailable) {
+		t.Fatalf("Idle: %v", err)
+	}
+}

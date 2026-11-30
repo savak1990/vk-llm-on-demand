@@ -34,6 +34,20 @@ type fakeController struct {
 	statusFn    func() controller.Snapshot
 	statusCalls int
 	admitFn     func(gen int64) (http.RoundTripper, error)
+
+	transportRT    http.RoundTripper
+	transportErr   error
+	transportCalls []int64
+}
+
+func (f *fakeController) Transport(gen int64) (http.RoundTripper, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.transportCalls = append(f.transportCalls, gen)
+	if f.transportErr != nil {
+		return nil, f.transportErr
+	}
+	return f.transportRT, nil
 }
 
 func (f *fakeController) Admit(gen int64) (http.RoundTripper, error) {

@@ -23,6 +23,17 @@ func (c *Controller) Admit(gen int64) (http.RoundTripper, error) {
 	return c.conn.RoundTripper(), nil
 }
 
+// Transport returns the worker transport for a ready generation without
+// admitting a request: the call is never in flight and is never activity.
+func (c *Controller) Transport(gen int64) (http.RoundTripper, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if gen != c.generation || (c.state != Ready && c.state != Serving) || c.conn == nil {
+		return nil, ErrBackendUnavailable
+	}
+	return c.conn.RoundTripper(), nil
+}
+
 // RequestEnd is T19/T25: inFlight only ever decrements (floored at 0);
 // the activity timestamp and the Serving->Ready drop apply only to the
 // current generation while Serving or Draining.

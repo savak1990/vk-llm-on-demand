@@ -21,6 +21,9 @@ type panicOnAnyCallController struct{}
 func (panicOnAnyCallController) Admit(int64) (http.RoundTripper, error) {
 	panic("Admit must never be called by /v1/models")
 }
+func (panicOnAnyCallController) Transport(int64) (http.RoundTripper, error) {
+	panic("Transport must never be called by /v1/models")
+}
 func (panicOnAnyCallController) RequestEnd(int64) {
 	panic("RequestEnd must never be called by /v1/models")
 }
@@ -38,8 +41,8 @@ func (panicOnAnyCallController) Demand(context.Context, string, time.Time) (cont
 }
 
 // TestModelsNeverCallsController runs the full middleware chain, not
-// just the mux, and wires in a controller that panics on all six
-// methods, so this covers "0 calls" on every one of them, not only Status.
+// just the mux, and wires in a controller that panics on every
+// method, so this covers "0 calls" on every one of them, not only Status.
 func TestModelsNeverCallsController(t *testing.T) {
 	d := testDeps(t)
 	d.Controller = panicOnAnyCallController{}

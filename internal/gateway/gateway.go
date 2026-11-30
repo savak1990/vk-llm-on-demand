@@ -25,6 +25,7 @@ import (
 // GPU or change the budget by construction.
 type Controller interface {
 	Admit(gen int64) (http.RoundTripper, error)
+	Transport(gen int64) (http.RoundTripper, error)
 	RequestEnd(gen int64)
 	ObserveFirstToken(gen int64, d time.Duration)
 	ReportUpstreamFailure(gen int64)
@@ -94,12 +95,14 @@ func New(d Deps) (*Gateway, error) {
 	g.mux.HandleFunc("GET /v1/models", g.handleModels)
 	g.mux.HandleFunc("POST /v1/chat/completions", g.handleInference)
 	g.mux.HandleFunc("POST /v1/messages", g.handleInference)
+	g.mux.HandleFunc("POST /v1/messages/count_tokens", g.handleCountTokens)
 	// Go's 1.22+ mux always prefers a method-specific pattern over a
 	// method-less one when both match, so these catch everything
 	// the handlers above don't: wrong method or unknown path under /v1/.
 	g.mux.HandleFunc("/v1/models", g.handleMethodNotAllowed("GET"))
 	g.mux.HandleFunc("/v1/chat/completions", g.handleMethodNotAllowed("POST"))
 	g.mux.HandleFunc("/v1/messages", g.handleMethodNotAllowed("POST"))
+	g.mux.HandleFunc("/v1/messages/count_tokens", g.handleMethodNotAllowed("POST"))
 	g.mux.HandleFunc("/v1/", g.handleNotFound)
 	g.rl = auth.NewLimiter(d.Config.RateLimitPerKeyRPM, d.Clock)
 	g.metrics = newGatewayMetrics(d.Reg)

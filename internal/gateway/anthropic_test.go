@@ -304,6 +304,47 @@ func TestStripAnthropicProgress(t *testing.T) {
 	}
 }
 
+func TestCountTokensOnReadyGPU(t *testing.T) {
+	var gotPath string
+	worker := fakeRoundTripper(func(r *http.Request) (*http.Response, error) {
+		gotPath = r.URL.Path
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"input_tokens":43}`))}, nil
+	})
+	fc := &fakeController{transportRT: worker, status: controller.Snapshot{Generation: 3}}
+	g, err := New(testDepsWith(t, fc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := messagesReq(`{"model":"qwen3.6-35b-a3b","messages":[{"role":"user","content":"hi"}]}`)
+	req.URL.Path = "/v1/messages/count_tokens"
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 || rec.Body.String() != `{"input_tokens":43}` || gotPath != "/v1/messages/count_tokens" {
+		t.Fatalf("code %d body %s path %q", rec.Code, rec.Body, gotPath)
+	}
+	if admits, ends := fc.snapshot(); len(admits) != 0 || len(ends) != 0 || len(fc.transportCalls) != 1 {
+		t.Fatalf("admits %v ends %v transport %v", admits, ends, fc.transportCalls)
+	}
+}
+
+func TestCountTokensOnStoppedGPUNeverStartsOne(t *testing.T) {
+	fc := &fakeController{transportErr: controller.ErrBackendUnavailable}
+	g, err := New(onDemandDeps(t, fc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := messagesReq(`{"model":"qwen3.6-35b-a3b","messages":[]}`)
+	req.URL.Path = "/v1/messages/count_tokens"
+	rec := httptest.NewRecorder()
+	g.Handler().ServeHTTP(rec, req)
+	if typ, _ := decodeAnthropicError(t, rec.Body.Bytes()); rec.Code != 404 || typ != "not_found_error" {
+		t.Fatalf("code %d type %q", rec.Code, typ)
+	}
+	if len(fc.demandCalls) != 0 {
+		t.Fatalf("Demand called %d times", len(fc.demandCalls))
+	}
+}
+
 func TestStripAnthropicProgressLeavesCleanBodyAlone(t *testing.T) {
 	const in = `{"messages":[{"role":"assistant","content":[{"type":"text","text":"hi"}]}],"z":1}`
 	var body map[string]json.RawMessage

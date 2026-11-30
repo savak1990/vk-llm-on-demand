@@ -64,7 +64,8 @@ func clampField(body map[string]json.RawMessage, key string, maxCap int) (presen
 	return true, v, true, nil
 }
 
-func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
+// readInferenceBody reads and parses the body and checks the model; on false the error is already written.
+func (g *Gateway) readInferenceBody(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessage, bool) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		var mbe *http.MaxBytesError
@@ -76,21 +77,27 @@ func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
 		default:
 			writeError(w, http.StatusBadRequest, "invalid_request_error", "invalid_request", "could not read request body")
 		}
-		return
+		return nil, false
 	}
-
 	var body map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "invalid_json", "request body is not valid json")
-		return
+		return nil, false
 	}
-
 	var model string
 	if raw, ok := body["model"]; ok {
 		_ = json.Unmarshal(raw, &model)
 	}
 	if model != g.deps.Config.ModelAlias {
 		writeError(w, http.StatusNotFound, "invalid_request_error", "model_not_found", "the requested model does not exist")
+		return nil, false
+	}
+	return body, true
+}
+
+func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
+	body, ok := g.readInferenceBody(w, r)
+	if !ok {
 		return
 	}
 
@@ -112,7 +119,6 @@ func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
 	rec.clamped = clamped
 	rec.maxTokensRequested = requested
 
-	rec.anthropic = isAnthropic(r)
 	if rec.anthropic {
 		stripAnthropicProgress(body)
 	} else {
@@ -148,6 +154,23 @@ func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
 	defer g.deps.Controller.RequestEnd(gen)
 
 	g.proxyChat(w, r, gen, rt, body, stream, false)
+}
+
+// handleCountTokens forwards only to a GPU that is already up: a token count
+// never starts a GPU and never moves the idle deadline.
+func (g *Gateway) handleCountTokens(w http.ResponseWriter, r *http.Request) {
+	body, ok := g.readInferenceBody(w, r)
+	if !ok {
+		return
+	}
+	gen := g.deps.Controller.Status().Generation
+	rt, err := g.deps.Controller.Transport(gen)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "invalid_request_error", "not_found", "token counting needs a running GPU")
+		return
+	}
+	stripAnthropicProgress(body)
+	g.proxyChat(w, r, gen, rt, body, false, false)
 }
 
 func (g *Gateway) proxyChat(w http.ResponseWriter, r *http.Request, gen int64, rt http.RoundTripper, body map[string]json.RawMessage, stream, held bool) {
