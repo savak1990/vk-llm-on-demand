@@ -209,6 +209,28 @@ func TestTransitionTable(t *testing.T) {
 		}
 	})
 
+	t.Run("T4_prewarm_never_revives", func(t *testing.T) {
+		for _, st := range []State{Creating, Draining, Destroying} {
+			doc, _ := store.NewDocument("iid")
+			doc.Generation = 1
+			doc.Instance = &store.Instance{State: st.String(), Label: "vkllm:iid:1"}
+			if _, mutate, _ := decide(st, Event{Kind: EvStart, Origin: originPrewarm}, Facts{Now: now, Doc: doc}); mutate != nil {
+				t.Fatalf("%v: prewarm start must not mutate", st)
+			}
+		}
+	})
+
+	t.Run("T4_demand_revives_creating_with_desired_stopped", func(t *testing.T) {
+		doc, _ := store.NewDocument("iid")
+		doc.Generation = 1
+		doc.Instance = &store.Instance{State: Creating.String(), Label: "vkllm:iid:1"}
+		_, mutate, _ := decide(Creating, Event{Kind: EvStart, Origin: originDemand}, Facts{Now: now, Doc: doc})
+		got := doc
+		if mutate == nil || mutate(&got) != nil || got.Desired != store.DesiredRunning {
+			t.Fatalf("demand T4: mutate=%v desired=%q, want RUNNING", mutate != nil, got.Desired)
+		}
+	})
+
 	t.Run("T4_start_revives_draining", func(t *testing.T) {
 		doc, _ := store.NewDocument("iid")
 		doc.Generation = 1

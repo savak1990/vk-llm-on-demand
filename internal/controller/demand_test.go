@@ -267,6 +267,37 @@ func TestPrewarmWhileDrainingDoesNothing(t *testing.T) {
 	}
 }
 
+// Open WebUI re-fetches models right after Eject; that prewarm must not undo the stop.
+func TestPrewarmDoesNotReviveStoppedCreatingStart(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Creating, 3
+	putDoc(t, c, creatingStoppedDoc(originExplicit))
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("err = %v, want ErrDraining", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredStopped || doc.StartOrigin != originExplicit {
+		t.Fatalf("origin %q desired %q, want explicit STOPPED", doc.StartOrigin, doc.Desired)
+	}
+}
+
+func TestPrewarmAfterStopWithStaleStateKeepsStopped(t *testing.T) {
+	c, _ := newOnDemandController(t)
+	c.state, c.generation = Booting, 3
+	putDoc(t, c, func(d *store.Document) {
+		bootingDoc(originPrewarm)(d)
+		d.Desired = store.DesiredStopped
+		d.Instance.State = Destroying.String()
+	})
+	if _, err := c.Prewarm(context.Background(), "k1"); !errors.Is(err, ErrDraining) {
+		t.Fatalf("err = %v, want ErrDraining", err)
+	}
+	doc, _, _ := c.deps.Store.Load(context.Background())
+	if doc.Desired != store.DesiredStopped {
+		t.Fatalf("desired = %q, want STOPPED", doc.Desired)
+	}
+}
+
 func TestChatDemandKeepsPrewarmOrigin(t *testing.T) {
 	c, _ := newOnDemandController(t)
 	c.state, c.generation = Booting, 3

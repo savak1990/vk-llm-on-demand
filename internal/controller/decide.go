@@ -81,10 +81,10 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 		}, []Effect{effSearch{filter: searchFilter(f)}}
 
 	// T4: Start revives a not-yet-destroyed instance (Creating still
-	// desired=STOPPED, or Draining/Destroying); a gate denial is
-	// already handled above for the states where that's possible.
+	// desired=STOPPED, or Draining/Destroying); a passive prewarm never
+	// undoes a stop, and a gate denial is handled above.
 	case ((state == Creating && f.Doc.Desired == store.DesiredStopped) || state == Draining || state == Destroying) &&
-		ev.Kind == EvStart:
+		ev.Kind == EvStart && originOf(ev) != originPrewarm:
 		return state, func(d *store.Document) error {
 			if d.Instance == nil || d.Generation != f.Doc.Generation {
 				return errStale

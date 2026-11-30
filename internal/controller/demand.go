@@ -67,7 +67,11 @@ func (c *Controller) Prewarm(ctx context.Context, keyID string) (Snapshot, error
 	if snap, ok, err := c.demandGate(originPrewarm); !ok {
 		return snap, err
 	}
-	return c.callerEvent(ctx, Event{Kind: EvStart, Origin: originPrewarm, KeyID: keyID})
+	snap, err := c.callerEvent(ctx, Event{Kind: EvStart, Origin: originPrewarm, KeyID: keyID})
+	if err == nil && snap.Desired == store.DesiredStopped {
+		return snap, ErrDraining
+	}
+	return snap, err
 }
 
 func (c *Controller) extendDemand(until time.Time) {
