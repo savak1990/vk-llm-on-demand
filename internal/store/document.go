@@ -66,23 +66,25 @@ type HostFault struct {
 	Faults       int       `json:"faults"`
 	Ready        bool      `json:"ready"`
 	BlockedUntil time.Time `json:"blockedUntil,omitzero"`
+	SlowInRow    int       `json:"slowInRow,omitempty"`
 }
 
 type Instance struct {
-	ProviderID              string     `json:"providerId"`
-	Label                   string     `json:"label"`
-	State                   string     `json:"state"`
-	Offer                   Offer      `json:"offer"`
-	SSHHost                 string     `json:"sshHost"`
-	SSHPort                 int        `json:"sshPort"`
-	HostKeyFingerprint      string     `json:"hostKeyFingerprint"`
-	CreatedAt               time.Time  `json:"createdAt"`
-	ReadyAt                 *time.Time `json:"readyAt"`
-	LastInferenceFinishedAt *time.Time `json:"lastInferenceFinishedAt"`
-	IdleDeadline            *time.Time `json:"idleDeadline"`
-	LastError               string     `json:"lastError"`
-	Cache                   string     `json:"cache,omitempty"`
-	Profile                 *Profile   `json:"profile,omitempty"`
+	ProviderID              string           `json:"providerId"`
+	Label                   string           `json:"label"`
+	State                   string           `json:"state"`
+	Offer                   Offer            `json:"offer"`
+	SSHHost                 string           `json:"sshHost"`
+	SSHPort                 int              `json:"sshPort"`
+	HostKeyFingerprint      string           `json:"hostKeyFingerprint"`
+	CreatedAt               time.Time        `json:"createdAt"`
+	ReadyAt                 *time.Time       `json:"readyAt"`
+	LastInferenceFinishedAt *time.Time       `json:"lastInferenceFinishedAt"`
+	IdleDeadline            *time.Time       `json:"idleDeadline"`
+	LastError               string           `json:"lastError"`
+	Cache                   string           `json:"cache,omitempty"`
+	Profile                 *Profile         `json:"profile,omitempty"`
+	SlowHost                *SlowHostVerdict `json:"slowHost,omitempty"`
 }
 
 // Rental is the record of one start. MarkAt is the controller-clock time
@@ -118,6 +120,8 @@ type Rental struct {
 	ComputeBufMiB      int              `json:"computeBufMiB,omitempty"`
 	GPUMemBwGBps       float64          `json:"gpuMemBwGBps,omitempty"`
 	DLPerf             float64          `json:"dlperf,omitempty"`
+	ModelAlias         string           `json:"modelAlias,omitempty"`
+	ModelSHA256        string           `json:"modelSha256,omitempty"`
 }
 
 type Offer struct {
@@ -183,6 +187,13 @@ type LedgerEntry struct {
 type DenyEntry struct {
 	MachineID int64     `json:"machineId"`
 	Until     time.Time `json:"until"`
+}
+
+// SlowHostVerdict records that a rental decoded below the model's floor.
+type SlowHostVerdict struct {
+	TokensPerSecond float64   `json:"tokensPerSecond"`
+	Floor           float64   `json:"floor"`
+	At              time.Time `json:"at"`
 }
 
 const (
