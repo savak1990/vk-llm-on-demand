@@ -110,20 +110,26 @@ Must be ≥ 0. `gitops/values.yaml` sets `20` under `model:`. Code constants:
 ### Replacement
 
 New transition `(Ready, EvSlowHost)` with `InFlight == 0`, a stored verdict
-and desired RUNNING → Destroying:
+and desired RUNNING → Draining, not straight to Destroying: an `Admit` that
+races in between the `InFlight == 0` read and the commit must still see its
+stream through, and Draining keeps the conn open until nothing is in flight
+(checked at once, since it already is here) or the drain timeout passes,
+whichever is first — the same T25/T26 row as every other drain:
 
 - desired stays RUNNING; `StartOrigin` becomes `prewarm`;
 - the rental ends with outcome `slow_host` and its tok/s;
 - shutdown-reason and provision-outcome metrics get the value `slow_host`.
 
-Then the existing path runs: destroy retried to confirmation → T29 → Idle →
-Tick → T1 with the machine excluded. The create runs at once (the slow
-rental reached Ready, so the backoff count is 0), counts toward the hourly
-attempt cap and the budget; a gate denial stops as today.
+Then the existing path runs: Draining → Destroying, destroy retried to
+confirmation → T29 → Idle → Tick → T1 with the machine excluded. The create
+runs at once (the slow rental reached Ready, so the backoff count is 0),
+counts toward the hourly attempt cap and the budget; a gate denial stops as
+today.
 
-Precedence: a stop (`vk-llm stop`, Eject, management API) and the idle
-deadline win over a pending verdict. In Serving the verdict waits; the first
-scrape after the last request ends (≤ 15 s) replaces.
+Precedence: a stop (`vk-llm stop`, Eject, management API), the idle deadline
+and the maximum-lifetime cap win over a pending verdict — the transition
+does not fire once either guard is already due. In Serving the verdict
+waits; the first scrape after the last request ends (≤ 15 s) replaces.
 
 ### Host slow counter
 
@@ -153,7 +159,8 @@ released, as for faults.
 - R3. The replacement MUST happen only in Ready with nothing in flight, keep
   desired RUNNING, set origin `prewarm`, and pass every create gate (budget,
   balance, attempts). (ADR 0027 §4, C-3)
-- R4. A stop or the idle deadline MUST win over a pending verdict. (ADR 0027 §5)
+- R4. A stop, the idle deadline, or the maximum lifetime MUST win over a
+  pending verdict. (ADR 0027 §5)
 - R5. Three slow verdicts in a row on one host MUST block it for 30 days; a
   Ready MUST NOT reset that count; a judged healthy rental MUST. (ADR 0027 §3)
 - R6. With the floor at 0 nothing in this spec MAY change behaviour.
@@ -177,7 +184,7 @@ released, as for faults.
   unchanged; a second scrape adds nothing.
 - AC2. Floor 0 → no verdict at any speed. 500 tokens at 25 tok/s with
   `SlowInRow` 2 → reset to 0, no verdict.
-- AC3. Verdict stored, Ready, `InFlight == 0` → Destroying, desired RUNNING,
+- AC3. Verdict stored, Ready, `InFlight == 0` → Draining, desired RUNNING,
   origin `prewarm`, rental outcome `slow_host`. With `InFlight > 0` → no
   change until the request ends.
 - AC4. After the destroy the next search excludes the machine, the create runs

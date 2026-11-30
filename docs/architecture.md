@@ -308,6 +308,7 @@ and are set by the chart under `config.*`.
 | `model.maxContext` | required | native context limit of the model file |
 | `model.vram.kvBytesPerTokenF16` / `.perSlotMiB` / `.overheadMiB` | required / 0 / 1536 | the controller derives the VRAM floor from these |
 | `model.profiles` | one profile `{4, 131072, q8_0}` | tried in order; the first with an offer under the hourly cap wins |
+| `model.minDecodeTokensPerSecond` | 0 (off); 20 in `gitops/values.yaml` | decode speed floor after 500 tokens; below it the machine is denylisted for 30 days and the GPU replaced when idle |
 | `selection.gpuAllowList` | see `internal/config/model.go` | searched instead of a single GPU name |
 | `selection.vramMarginMiB` | 2048 | added to every profile's VRAM need |
 | `selection.maxDownload` | 10m | an offer above this is skipped unless it is a cache hit |

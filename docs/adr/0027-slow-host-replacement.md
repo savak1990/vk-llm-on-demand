@@ -37,13 +37,16 @@ it was the cheapest offer.
    or above the floor) does. At 3, the host is blocked for 30 days with the
    existing host-block rule.
 4. **Replacement.** When a verdict is stored and the GPU is Ready with nothing
-   in flight, the controller destroys it with desired kept RUNNING and start
-   origin `prewarm`. The existing retry path searches again with the machine
-   excluded. The create runs at once, counts toward the hourly attempt cap and
-   the budget, and the new GPU follows the prewarm rules of ADR 0026 (never
-   cancelled before Ready, 10-min first window).
-5. **Precedence.** An explicit stop, Eject or the idle deadline wins over a
-   pending verdict: the GPU stops and nothing replaces it.
+   in flight, the controller drains and destroys it with desired kept RUNNING
+   and start origin `prewarm`; draining, rather than an immediate destroy,
+   keeps the connection open for a request that raced in before the swap
+   committed. The existing retry path searches again with the machine
+   excluded. The create runs at once, counts toward the hourly attempt cap
+   and the budget, and the new GPU follows the prewarm rules of ADR 0026
+   (never cancelled before Ready, 10-min first window).
+5. **Precedence.** An explicit stop, Eject, the idle deadline or the maximum
+   lifetime wins over a pending verdict: the GPU stops and nothing replaces
+   it.
 6. **Visibility.** A held chat during the replacement shows why it waits;
    `vk-llm status` marks the speed as below the floor; the rental ends with
    outcome `slow_host`; the controller logs `slow_host` at WARN. Rentals also

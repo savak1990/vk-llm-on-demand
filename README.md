@@ -296,6 +296,17 @@ GPU is destroyed the next model-list fetch starts it again: a page load,
 or a mouse-over of the model menu. Close the tab to keep it off.
 `vk-llm rentals` shows `prewarm` in the ORIGIN column.
 
+**Slow hosts.** Some machines decode far slower than others of the same GPU
+model, with normal benchmarks. With `config.model.minDecodeTokensPerSecond`
+set (`gitops/values.yaml` sets 20 for Inkling 2 Mini; 0 turns it off), the
+controller compares the worker's decode speed with that floor once 500
+tokens are decoded. A slower machine is denylisted for 30 days and the GPU
+is replaced as soon as no answer is running; the new GPU starts under the
+prewarm rules. Three slow machines in a row on one host block the host for
+30 days. A held chat shows "The last GPU was slow…", `vk-llm status` marks
+the speed as below the floor, and `vk-llm rentals` shows outcome
+`slow_host`.
+
 **Load and Eject.** Open WebUI's connection uses the `llama.cpp` provider,
 so the model menu shows a green dot while the GPU is ready, and admins get
 Eject (the same as `vk-llm stop`) in the menu and Load (the same as
