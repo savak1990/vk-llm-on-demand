@@ -21,12 +21,12 @@ func (p Profile) Key() string {
 }
 
 type ModelConfig struct {
-	MaxContext                   int
-	KVBytesPerTokenF16           int64
-	PerSlotMiB                   int
-	OverheadMiB                  int
-	Profiles                     []Profile
-	MinDecodeTokensPerSecond     float64
+	MaxContext               int
+	KVBytesPerTokenF16       int64
+	PerSlotMiB               int
+	OverheadMiB              int
+	Profiles                 []Profile
+	MinDecodeTokensPerSecond float64
 }
 
 type SelectionConfig struct {
