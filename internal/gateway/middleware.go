@@ -46,6 +46,10 @@ func routeLabel(r *http.Request) string {
 		return "chat_completions"
 	case "/v1/models":
 		return "models"
+	case "/v1/messages":
+		return "messages"
+	case "/v1/messages/count_tokens":
+		return "count_tokens"
 	default:
 		return "other"
 	}
@@ -61,7 +65,7 @@ func (g *Gateway) accessLogAndMetrics(next http.Handler) http.Handler {
 		defer g.metrics.activeRequests.Dec()
 
 		start := g.deps.Clock.Now()
-		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, anthropic: isAnthropic(r)}
 		next.ServeHTTP(rec, r)
 		duration := g.deps.Clock.Now().Sub(start)
 

@@ -190,6 +190,7 @@ type statusRecorder struct {
 	// Fields below are observability-only, written by handleChatCompletions
 	// and read back by accessLogAndMetrics; /v1/models requests leave them
 	// at their zero values.
+	anthropic          bool
 	stream             bool
 	gen                int64
 	clamped            bool
