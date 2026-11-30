@@ -89,6 +89,29 @@ func TestStatusGolden(t *testing.T) {
 			}`),
 		},
 		{
+			"slow",
+			parseStatusDoc(t, `{
+				"provider": "vast.ai",
+				"state": "READY",
+				"instance": {
+					"gpu": "RTX 4090",
+					"machineId": 12345,
+					"priceUSDPerHour": 0.71,
+					"createdAt": "2026-11-11T10:30:00Z",
+					"readyAt": "2026-11-11T10:30:00Z"
+				},
+				"model": {"alias": "qwen-35b", "contextSize": 32768},
+				"ready": true,
+				"uptimeSeconds": 1830,
+				"lastInferenceFinishedAt": "2026-11-11T10:25:00Z",
+				"secondsUntilIdleShutdown": 1800,
+				"cost": {"estimatedInstanceUSD": 0.5, "estimatedMonthUSD": 10, "budgetMonthUSD": 30},
+				"throughput": {"generatedTokensPerSecond": 8.04, "promptTokensPerSecond": 1530},
+				"slowHost": {"tokensPerSecond": 8.0, "floor": 20},
+				"unavailable": ""
+			}`),
+		},
+		{
 			"draining",
 			parseStatusDoc(t, `{
 				"provider": "vast.ai",

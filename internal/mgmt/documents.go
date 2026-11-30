@@ -92,6 +92,12 @@ type statusDocument struct {
 	Progress                 *progressDoc     `json:"progress,omitempty"`
 	CacheVolumes             []cacheVolumeDoc `json:"cacheVolumes,omitempty"`
 	Throughput               *throughputDoc   `json:"throughput,omitempty"`
+	SlowHost                 *slowHostDoc     `json:"slowHost,omitempty"`
+}
+
+type slowHostDoc struct {
+	TokensPerSecond float64 `json:"tokensPerSecond"`
+	Floor           float64 `json:"floor"`
 }
 
 type costDocument struct {
@@ -143,6 +149,9 @@ func buildStatusDocument(snap controller.Snapshot, cfg config.Mgmt, now time.Tim
 	}
 	if t := snap.Throughput; t != nil {
 		doc.Throughput = &throughputDoc{GeneratedTokensPerSecond: t.GeneratedTokensPerSecond, PromptTokensPerSecond: t.PromptTokensPerSecond}
+	}
+	if v := snap.SlowHost; v != nil {
+		doc.SlowHost = &slowHostDoc{TokensPerSecond: v.TokensPerSecond, Floor: v.Floor}
 	}
 	for _, v := range snap.CacheVolumes {
 		doc.CacheVolumes = append(doc.CacheVolumes, cacheVolumeDoc{MachineID: v.MachineID, State: v.State, ExpiresAt: v.ExpiresAt})

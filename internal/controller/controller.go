@@ -84,6 +84,7 @@ type Snapshot struct {
 
 	Ready             bool
 	Throughput        *Throughput
+	SlowHost          *store.SlowHostVerdict
 	Uptime            time.Duration
 	UntilIdleShutdown time.Duration
 
