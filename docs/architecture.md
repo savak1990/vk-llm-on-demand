@@ -291,7 +291,9 @@ and are set by the chart under `config.*`.
 | `lifecycle.safety.maxDiskGB` | 200 | ADR 0018 |
 | `lifecycle.safety.maxLifetime` | 12h | safeguard, not the idle rule |
 | `lifecycle.safety.maxInstanceSpendUSD` | 0 | 0 = off |
-| `lifecycle.safety.maxProvisionAttemptsPerHour` | 3 | |
+| `lifecycle.safety.maxProvisionAttemptsPerHour` | 10 | |
+| `onDemand.prewarm.enabled` | false | |
+| `onDemand.prewarm.firstIdleWindow` | 10m | |
 | `budget.monthlyUSD` | 35 | |
 | `budget.maxMonthlyUSD` | 100 | Helm-only ceiling on the runtime-mutable cap (ADR 0015) |
 | `budget.warnFraction` | 0.8 | |

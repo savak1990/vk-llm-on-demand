@@ -83,7 +83,7 @@ release; P2 and P3 are future.
 | FR-6.2 | At most `maxInstances` (1) instances with our label exist | Reconcile destroys extras; simulation | 050 | — |
 | FR-6.3 | Month-to-date estimated spend ≥ `budget.monthlyUSD` (35) stops new provisioning and drains the running instance | Simulation with ledger | 100 | — |
 | FR-6.4 | At `budget.warnFraction` a metric and an alert fire | `vkllm_budget_used_ratio` ≥ 0.8 triggers rule | 090, 100 | — |
-| FR-6.5 | At most `maxProvisionAttemptsPerHour` (3) creates per hour; then STOPPED + alert | Simulation | 050, 100 | — |
+| FR-6.5 | At most `maxProvisionAttemptsPerHour` (10) creates per hour; then STOPPED + alert | Simulation | 050, 100 | — |
 | FR-6.6 | Orphans (our label, unknown to store) are destroyed within 2 reconcile intervals | Fake provider injection | 050, 100 | — |
 | FR-6.7 | Instances older than `maxLifetime` (12 h) are drained and destroyed regardless of activity | Simulation | 050 | — |
 | FR-6.8 | Estimated cost per instance and month is visible in `GET /api/v1/gpu/cost`, `vk-llm status` and metrics, labelled as estimates with documented limits | Fields present; cost-model section in spec 100 | 055, 100, 150 | V |
