@@ -86,8 +86,6 @@ func TestOpenAIErrorShapeUnchanged(t *testing.T) {
 	}
 }
 
-// A chat request carrying anthropic-version (as some Anthropic-compatible
-// clients do) must still get the OpenAI error shape, not the Anthropic one.
 func TestChatRequestWithAnthropicVersionStaysOpenAI(t *testing.T) {
 	g := newTestGateway(t)
 	req := chatReq(`{}`)
