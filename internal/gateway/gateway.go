@@ -20,16 +20,19 @@ import (
 	"github.com/savak1990/vk-llm-on-demand/internal/obs"
 )
 
-// Controller is the subset of *controller.Controller this package calls;
-// Start and Stop are deliberately absent so the gateway cannot stop the
-// GPU or change the budget by construction.
+// Controller is the subset of *controller.Controller this package calls.
+// Start and Stop serve only the cluster-internal model-control paths.
 type Controller interface {
 	Admit(gen int64) (http.RoundTripper, error)
 	RequestEnd(gen int64)
 	ObserveFirstToken(gen int64, d time.Duration)
 	ReportUpstreamFailure(gen int64)
 	Status() controller.Snapshot
+	State() controller.State
 	Demand(ctx context.Context, keyID string, until time.Time) (controller.Snapshot, error)
+	Prewarm(ctx context.Context, keyID string) (controller.Snapshot, error)
+	Start(ctx context.Context) (controller.Snapshot, error)
+	Stop(ctx context.Context, force bool) (controller.Snapshot, error)
 }
 
 // Deps are every external dependency Gateway calls.
@@ -91,7 +94,7 @@ func New(d Deps) (*Gateway, error) {
 
 	g := &Gateway{deps: d, startedAt: d.Clock.Now(), activeFns: make(map[int]context.CancelFunc)}
 	g.mux = http.NewServeMux()
-	g.mux.HandleFunc("GET /v1/models", g.handleModels)
+	g.mux.HandleFunc("GET /v1/models", g.handleV1Models)
 	g.mux.HandleFunc("POST /v1/chat/completions", g.handleChatCompletions)
 	// Go's 1.22+ mux always prefers a method-specific pattern over a
 	// method-less one when both match, so these three catch everything
@@ -99,6 +102,13 @@ func New(d Deps) (*Gateway, error) {
 	g.mux.HandleFunc("/v1/models", g.handleMethodNotAllowed("GET"))
 	g.mux.HandleFunc("/v1/chat/completions", g.handleMethodNotAllowed("POST"))
 	g.mux.HandleFunc("/v1/", g.handleNotFound)
+	g.mux.HandleFunc("GET /models", g.handleModels)
+	g.mux.HandleFunc("POST /models", g.handleModelFixed)
+	g.mux.HandleFunc("DELETE /models", g.handleModelFixed)
+	g.mux.HandleFunc("/models", g.handleMethodNotAllowed("GET"))
+	g.mux.HandleFunc("POST /models/load", g.handleModelLoad)
+	g.mux.HandleFunc("POST /models/unload", g.handleModelUnload)
+	g.mux.HandleFunc("/models/", g.handleNotFound)
 	g.rl = auth.NewLimiter(d.Config.RateLimitPerKeyRPM, d.Clock)
 	g.metrics = newGatewayMetrics(d.Reg)
 	return g, nil

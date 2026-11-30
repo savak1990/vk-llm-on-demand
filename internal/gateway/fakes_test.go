@@ -34,6 +34,15 @@ type fakeController struct {
 	statusFn    func() controller.Snapshot
 	statusCalls int
 	admitFn     func(gen int64) (http.RoundTripper, error)
+
+	state       controller.State
+	prewarmKeys []string
+	prewarmErr  error
+	startCalls  int
+	startSnap   controller.Snapshot
+	startErr    error
+	stopCalls   int
+	stopSnap    controller.Snapshot
 }
 
 func (f *fakeController) Admit(gen int64) (http.RoundTripper, error) {
@@ -109,4 +118,37 @@ func (f *fakeController) statusCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.statusCalls
+}
+
+func (f *fakeController) State() controller.State {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.state
+}
+
+func (f *fakeController) Prewarm(_ context.Context, keyID string) (controller.Snapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.prewarmKeys = append(f.prewarmKeys, keyID)
+	return controller.Snapshot{}, f.prewarmErr
+}
+
+func (f *fakeController) prewarmCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.prewarmKeys)
+}
+
+func (f *fakeController) Start(context.Context) (controller.Snapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.startCalls++
+	return f.startSnap, f.startErr
+}
+
+func (f *fakeController) Stop(context.Context, bool) (controller.Snapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stopCalls++
+	return f.stopSnap, nil
 }
