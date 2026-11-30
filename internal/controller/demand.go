@@ -40,7 +40,7 @@ func (c *Controller) Demand(ctx context.Context, keyID string, until time.Time) 
 	switch {
 	case inService(state):
 		return c.Status(), nil
-	case state == Draining || state == Destroying:
+	case state == Draining:
 		return c.Status(), ErrDraining
 	}
 	c.demandMu.Lock()

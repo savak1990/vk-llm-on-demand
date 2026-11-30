@@ -53,3 +53,14 @@ func TestLinesCacheHit(t *testing.T) {
 		t.Fatalf("lines = %q", out)
 	}
 }
+
+func TestReplaceLineDuringDestroy(t *testing.T) {
+	var tr Tracker
+	got := tr.Lines(State{Public: "FAILED"})
+	if len(got) != 1 || got[0] != "The GPU stopped; starting a new one…" {
+		t.Fatalf("Lines = %q", got)
+	}
+	if again := tr.Lines(State{Public: "DELETING"}); len(again) != 0 {
+		t.Fatalf("second Lines = %q, want the line once", again)
+	}
+}

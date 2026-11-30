@@ -46,6 +46,7 @@ func gbOf(b int64) float64 { return float64(b) / 1e9 }
 // in order, with no prefix; the caller adds whatever prefix it needs.
 func (t *Tracker) Lines(s State) []string {
 	var out []string
+	out = t.once("replace", s.Public == "FAILED" || s.Public == "DELETING", "The GPU stopped; starting a new one…", out)
 	out = t.once("alloc", s.Public == "ALLOCATING" && s.MachineID == 0, "Looking for a GPU offer…", out)
 	where := ""
 	if s.Geolocation != "" {

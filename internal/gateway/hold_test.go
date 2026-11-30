@@ -483,3 +483,23 @@ func TestColdStartRefusalShuttingDownSkipsDemand(t *testing.T) {
 		t.Fatalf("demand calls %d code %d body %s", len(fc.demandCalls), rec.Code, rec.Body)
 	}
 }
+
+func TestStartFailedHoldsThroughDestroy(t *testing.T) {
+	cases := []struct {
+		public, desired string
+		want            bool
+	}{
+		{"DELETING", "RUNNING", false},
+		{"FAILED", "RUNNING", false}, // also a boot_timeout, deadline, host_error or failed_status during a held cold start: the hold continues to the retry
+		{"DELETING", "STOPPED", true},
+		{"FAILED", "STOPPED", true},
+		{"DRAINING", "RUNNING", true},
+		{"STOPPED", "STOPPED", true},
+		{"STOPPED", "RUNNING", false},
+	}
+	for _, c := range cases {
+		if got := startFailed(controller.Snapshot{Public: c.public, Desired: c.desired}); got != c.want {
+			t.Errorf("startFailed(%s, %s) = %v, want %v", c.public, c.desired, got, c.want)
+		}
+	}
+}

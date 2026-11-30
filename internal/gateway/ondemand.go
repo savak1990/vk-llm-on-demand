@@ -110,7 +110,10 @@ func (g *Gateway) putStatus(now time.Time, s controller.Snapshot) {
 
 func startFailed(s controller.Snapshot) bool {
 	switch s.Public {
-	case "FAILED", "DELETING", "DRAINING":
+	case "FAILED", "DELETING":
+		// A request that arrived during the destroy set desired RUNNING; the next GPU follows.
+		return s.Desired != "RUNNING"
+	case "DRAINING":
 		return true
 	case "STOPPED":
 		return s.Desired != "RUNNING"

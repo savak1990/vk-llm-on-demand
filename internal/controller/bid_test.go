@@ -163,3 +163,61 @@ func TestThreeOutbidsExhaustAttempts(t *testing.T) { // AC6
 		t.Fatalf("Unavailable = %q, want attempts_exhausted", s.Unavailable)
 	}
 }
+
+func TestRequestDuringDestroyStartsNextGPU(t *testing.T) { // AC7
+	for _, mode := range []string{provider.RentalOnDemand, provider.RentalInterruptible} {
+		t.Run(mode, func(t *testing.T) {
+			h := buildHarness(t)
+			h.ctl.deps.Config.ProvisioningMode = "on-demand"
+			h.ctl.deps.Config.DemandGrace = time.Minute
+			h.ctl.deps.Config.RentalType = mode
+			h.ctl.deps.Config.BidMarginPercent = 10
+			h.run()
+			h.prov.SetOffers(bidOffers()[0])
+			h.worker.SetProbeSequence(ProbeReady)
+			t0 := h.clk.Now()
+			if _, err := h.ctl.Start(context.Background()); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			h.Settle(t0.Add(time.Minute))
+			if s := h.ctl.Status(); s.Public != "READY" {
+				t.Fatalf("not READY: %+v", s)
+			}
+			// processEvent (not postEvent+Settle) stops short of firing
+			// timerDestroyRetry, so the controller is still in Destroying
+			// when Demand is called below.
+			if err := h.ctl.processEvent(context.Background(), Event{Kind: EvWorkerFailed, Gen: h.ctl.Status().Generation}); err != nil {
+				t.Fatalf("processEvent: %v", err)
+			}
+			if s := h.ctl.Status(); s.State != Destroying {
+				t.Fatalf("state = %v, want Destroying before Demand", s.State)
+			}
+			if _, err := h.ctl.Demand(context.Background(), "k1", h.clk.Now().Add(10*time.Minute)); err != nil {
+				t.Fatalf("Demand during destroy: %v", err)
+			}
+			h.Settle(h.clk.Now().Add(3 * time.Minute))
+			if n := h.prov.Calls("create"); n != 2 {
+				t.Fatalf("creates = %d, want 2 (next GPU after the destroy)", n)
+			}
+			if s := h.ctl.Status(); s.Public != "READY" || s.Generation != 2 {
+				t.Fatalf("status = %+v, want READY on generation 2", s)
+			}
+		})
+	}
+}
+
+func TestLossWithoutRequestStartsNothing(t *testing.T) { // AC7, last sentence
+	h := newHarness(t)
+	h.prov.SetOffers(bidOffers()[0])
+	h.worker.SetProbeSequence(ProbeReady)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(time.Minute))
+	h.ctl.postEvent(Event{Kind: EvWorkerFailed, Gen: h.ctl.Status().Generation})
+	h.Settle(h.clk.Now().Add(5 * time.Minute))
+	if n, s := h.prov.Calls("create"), h.ctl.Status(); n != 1 || s.Public != "STOPPED" {
+		t.Fatalf("creates %d status %+v, want 1 and STOPPED", n, s)
+	}
+}
