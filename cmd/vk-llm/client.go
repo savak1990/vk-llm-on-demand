@@ -23,6 +23,7 @@ type statusDoc struct {
 		GPU             string     `json:"gpu"`
 		MachineID       int64      `json:"machineId"`
 		PriceUSDPerHour float64    `json:"priceUSDPerHour"`
+		BidUSDPerHour   float64    `json:"bidUSDPerHour"`
 		Geolocation     string     `json:"geolocation,omitempty"`
 		CreatedAt       *time.Time `json:"createdAt"`
 		ReadyAt         *time.Time `json:"readyAt"`

@@ -117,6 +117,11 @@ func (f *Fake) AddInstance(i provider.Instance) {
 	defer f.mu.Unlock()
 	f.instances[i.ID] = i
 }
+func (f *Fake) Instance(id provider.InstanceID) provider.Instance {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.instances[id]
+}
 func (f *Fake) Calls(op string) int { f.mu.Lock(); defer f.mu.Unlock(); return f.calls[op] }
 
 func (f *Fake) wait(ctx context.Context, op string) error {

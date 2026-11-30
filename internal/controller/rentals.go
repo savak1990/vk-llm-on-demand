@@ -12,6 +12,7 @@ type rentalInput struct {
 	now             time.Time
 	searchStart     time.Time
 	outcome         string
+	loss            string
 	worker          *workerStages
 	tokensPerSecond float64
 }
@@ -61,6 +62,9 @@ func updateRental(d *store.Document, before *store.Instance, beforeGen int64, in
 	if in.outcome != "" && in.outcome != "ok" && r.Outcome == "" {
 		r.Outcome = in.outcome
 	}
+	if in.loss != "" && r.Outcome == "ready" {
+		r.Outcome = in.loss
+	}
 	after := d.Instance
 	if after == nil {
 		endRental(d, r, in)
@@ -99,7 +103,10 @@ func openRental(d *store.Document, in rentalInput) rentalChange {
 	r := store.Rental{
 		Gen: d.Generation, Origin: origin, StartedAt: start,
 		MachineID: o.MachineID, HostID: o.HostID, Geo: o.Geo, GPU: o.GPU, DPH: o.DPH, InetDownMbps: o.InetDown,
-		Cache: d.Instance.Cache, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf,
+		Cache: d.Instance.Cache, GPUMemBwGBps: o.GPUMemBwGBps, DLPerf: o.DLPerf, BidPrice: o.BidPrice,
+	}
+	if o.BidPrice > 0 {
+		r.RentalType = "interruptible"
 	}
 	if d.Instance.Profile != nil {
 		p := *d.Instance.Profile

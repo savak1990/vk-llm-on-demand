@@ -16,6 +16,7 @@ type instanceDoc struct {
 	GPU             string             `json:"gpu"`
 	MachineID       int64              `json:"machineId"`
 	PriceUSDPerHour float64            `json:"priceUSDPerHour"`
+	BidUSDPerHour   float64            `json:"bidUSDPerHour,omitempty"`
 	Geolocation     string             `json:"geolocation,omitempty"`
 	CreatedAt       time.Time          `json:"createdAt"`
 	ReadyAt         *time.Time         `json:"readyAt"`
@@ -126,7 +127,8 @@ func buildStatusDocument(snap controller.Snapshot, cfg config.Mgmt, now time.Tim
 	if !snap.CreatedAt.IsZero() {
 		doc.Instance = &instanceDoc{
 			GPU: snap.GPUName, MachineID: snap.MachineID, PriceUSDPerHour: snap.Hourly.USD(),
-			Geolocation: snap.Geolocation, CreatedAt: snap.CreatedAt, ReadyAt: snap.ReadyAt,
+			BidUSDPerHour: snap.BidPrice.USD(),
+			Geolocation:   snap.Geolocation, CreatedAt: snap.CreatedAt, ReadyAt: snap.ReadyAt,
 			Prices: snap.Prices, InetDownMbps: snap.InetDownMbps,
 		}
 		if snap.CacheHit {

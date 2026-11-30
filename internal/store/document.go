@@ -100,6 +100,8 @@ type Rental struct {
 	Geo                string           `json:"geo,omitempty"`
 	GPU                string           `json:"gpu,omitempty"`
 	DPH                float64          `json:"dph"`
+	RentalType         string           `json:"rentalType,omitempty"`
+	BidPrice           float64          `json:"bidPrice,omitempty"`
 	InetDownMbps       float64          `json:"inetDownMbps"`
 	EstDownloadSeconds int64            `json:"estDownloadSeconds,omitempty"`
 	ModelBytes         int64            `json:"modelBytes,omitempty"`

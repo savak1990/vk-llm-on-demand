@@ -68,6 +68,7 @@ type Snapshot struct {
 	GPUName    string
 	MachineID  int64
 	Hourly     provider.Money
+	BidPrice   provider.Money
 	ProviderID provider.InstanceID
 
 	Geolocation string

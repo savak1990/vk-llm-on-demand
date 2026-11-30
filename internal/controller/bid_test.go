@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,15 @@ import (
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 )
+
+func mustAtoi(t *testing.T, s string) int64 {
+	t.Helper()
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		t.Fatalf("ParseInt(%q): %v", s, err)
+	}
+	return n
+}
 
 func newBidHarness(t *testing.T) *harness {
 	t.Helper()
@@ -219,5 +229,69 @@ func TestLossWithoutRequestStartsNothing(t *testing.T) { // AC7, last sentence
 	h.Settle(h.clk.Now().Add(5 * time.Minute))
 	if n, s := h.prov.Calls("create"), h.ctl.Status(); n != 1 || s.Public != "STOPPED" {
 		t.Fatalf("creates %d status %+v, want 1 and STOPPED", n, s)
+	}
+}
+
+func TestOutbidAfterReadyIsInterrupted(t *testing.T) { // AC8
+	h := newBidHarness(t)
+	h.prov.SetOffers(bidOffers()[0])
+	h.worker.SetProbeSequence(ProbeReady)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(time.Minute))
+	doc, _, _ := h.store.Load(context.Background())
+	id := provider.InstanceID(mustAtoi(t, doc.Instance.ProviderID))
+	inst := h.prov.Instance(id)
+	inst.Status, inst.IsBid = provider.StatusOutbid, true
+	h.prov.AddInstance(inst)
+	h.Settle(h.clk.Now().Add(3 * time.Minute)) // two reconcile passes
+	doc, _, _ = h.store.Load(context.Background())
+	if doc.Instance != nil {
+		t.Fatalf("instance %+v, want destroyed", doc.Instance)
+	}
+	r := doc.Rentals[len(doc.Rentals)-1]
+	if r.Outcome != "interrupted" || r.RentalType != "interruptible" || r.BidPrice != 0.44 {
+		t.Fatalf("rental = %+v, want interrupted, interruptible, bid 0.44", r)
+	}
+}
+
+func TestWorkerFailedOnDemandIsLost(t *testing.T) {
+	h := newHarness(t)
+	h.prov.SetOffers(bidOffers()[0])
+	h.worker.SetProbeSequence(ProbeReady)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(time.Minute))
+	h.ctl.postEvent(Event{Kind: EvWorkerFailed, Gen: h.ctl.Status().Generation})
+	h.Settle(h.clk.Now().Add(2 * time.Minute))
+	doc, _, _ := h.store.Load(context.Background())
+	r := doc.Rentals[len(doc.Rentals)-1]
+	if r.Outcome != "lost" || r.RentalType != "" {
+		t.Fatalf("rental = %+v, want lost with no rental type", r)
+	}
+}
+
+func TestWorkerFailedBidLabelsInterrupted(t *testing.T) {
+	h := newBidHarness(t)
+	h.prov.SetOffers(bidOffers()[0])
+	h.worker.SetProbeSequence(ProbeReady)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(time.Minute))
+	doc, _, _ := h.store.Load(context.Background())
+	id := provider.InstanceID(mustAtoi(t, doc.Instance.ProviderID))
+	h.prov.SetStatusSequence(id, provider.StatusOutbid)
+	h.worker.SetProbeSequence(ProbeUnreachable)
+	h.ctl.ReportUpstreamFailure(h.ctl.Status().Generation)
+	h.Settle(h.clk.Now().Add(2 * time.Minute))
+	doc, _, _ = h.store.Load(context.Background())
+	if r := doc.Rentals[len(doc.Rentals)-1]; r.Outcome != "interrupted" {
+		t.Fatalf("rental = %+v, want interrupted", r)
 	}
 }

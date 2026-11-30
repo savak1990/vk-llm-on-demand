@@ -16,6 +16,8 @@ type rentalDoc struct {
 	Outcome      string           `json:"outcome"`
 	Geo          string           `json:"geo"`
 	DPH          float64          `json:"dph"`
+	RentalType   string           `json:"rentalType"`
+	BidPrice     float64          `json:"bidPrice"`
 	Stages       map[string]int64 `json:"stages"`
 	DownloadMBps float64          `json:"downloadMBps"`
 	Profile      *struct {
@@ -81,8 +83,12 @@ func renderRentals(w io.Writer, rentals []rentalDoc) {
 				vram = fmt.Sprintf("%d/%d", r.Profile.EstimateMiB, r.VRAMUsedMiB)
 			}
 		}
-		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%.3f\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, r.DPH, profile, vram,
+		price := fmt.Sprintf("%.3f", r.DPH)
+		if r.BidPrice > 0 {
+			price += fmt.Sprintf(" (bid %.2f)", r.BidPrice)
+		}
+		_, _ = fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			r.Gen, r.StartedAt.UTC().Format("01-02 15:04")+" UTC", r.Geo, price, profile, vram,
 			stageMMSS(r.Stages, "boot"), download, stageMMSS(r.Stages, "load"), total, speed, outcome)
 	}
 	_ = tw.Flush()

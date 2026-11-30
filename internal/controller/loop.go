@@ -125,9 +125,17 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 	if outcome == "boot_timeout" && doc.Desired == store.DesiredStopped {
 		outcome = "cancelled"
 	}
+	loss := ""
+	if (state == Ready || state == Serving) && (next == Destroying || next == Idle) &&
+		(ev.Kind == EvWorkerFailed || ev.Kind == EvVanished || (ev.Kind == EvProviderObserved && ev.Status.Terminal())) {
+		loss = "lost"
+		if ev.Status == provider.StatusOutbid {
+			loss = "interrupted"
+		}
+	}
 	var change rentalChange
 	workerFailed := false
-	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, worker: c.workerStagesFor(doc.Generation),
+	in := rentalInput{now: now, searchStart: ev.SearchStarted, outcome: outcome, loss: loss, worker: c.workerStagesFor(doc.Generation),
 		tokensPerSecond: c.tokensPerSecondFor(doc.Generation)}
 
 	if mutate != nil {
