@@ -123,8 +123,9 @@ Open WebUI calls both connections, prod and dev, on every page load.
 - A presence call that no person made rents a GPU. Mitigation: the header
   is set only on the production connection, Open WebUI sends no user id
   without a user, and the budget and attempt gates still apply.
-- Any holder of an inference key inside the cluster can stop the GPU.
-  Mitigation: the paths are not exposed outside the cluster; a stop costs
-  nothing; the next chat or Load starts the GPU again.
+- Any holder of an inference key inside the cluster can start (Load) and
+  stop (Eject) the GPU. Mitigation: the paths are not exposed outside the
+  cluster; a start is bounded by the hourly attempt cap and the budget; a
+  stop costs nothing, and the next chat or Load starts the GPU again.
 - An admin can forget to make a renamed model Public, and users then see
   no model. Mitigation: the rename procedure in the README lists the step.

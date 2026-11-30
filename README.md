@@ -287,7 +287,10 @@ background. Open WebUI sends it on page load and on a Conduit cold launch
 (`OPENAI_API_CONFIGS` in `chat/values.yaml`); a pending user sends nothing.
 A prewarm start is never cancelled before Ready. If no prompt arrives, the
 GPU is destroyed `firstIdleWindow` (10 min) after Ready, about $0.20 at
-most; the first prompt switches to the normal 30-minute rule. It does
+most; the first prompt switches to the normal 30-minute rule. That figure
+assumes a clean start: a start whose host fails (boot timeout, host error)
+retries unattended until the hourly attempt cap or the budget stops it, the
+same as any other start. It does
 nothing while the GPU drains after `vk-llm stop` or Eject, but once the
 GPU is destroyed the next model-list fetch starts it again: a page load,
 or a mouse-over of the model menu. Close the tab to keep it off.
