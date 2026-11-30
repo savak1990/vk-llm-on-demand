@@ -108,8 +108,8 @@ merge and before `offercost.Rank`:
 2. bid = `MinBid` × (1 + `bidMarginPercent` / 100), rounded up to the cent.
 3. `DphBase` = bid; `Hourly` = bid + (`dph_total` − `dph_base` as
    returned). `Hourly` is the price charged per hour.
-4. `provider.Admit` runs again on the repriced offer, so an offer whose
-   `Hourly` is above `maxHourlyPriceUSD` is dropped.
+4. The cap is checked again on the repriced `Hourly`: an offer above
+   `maxHourlyPriceUSD` is dropped.
 
 Ranking, the cache choice, the profile loop, `maxInstanceSpendUSD`, the
 budget gate and `AssertPrice` then run unchanged on `Hourly`. The chosen
