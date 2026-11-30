@@ -94,6 +94,18 @@ func TestSlowNoSwapWhenLifetimeExpired(t *testing.T) {
 	}
 }
 
+func TestSlowNoSwapWhenIdleDeadlinePassed(t *testing.T) {
+	doc := slowDoc(5, Ready)
+	doc.Instance.SlowHost = &store.SlowHostVerdict{TokensPerSecond: 8, Floor: 20, At: slowNow}
+	deadline := slowNow.Add(-time.Minute)
+	doc.Instance.IdleDeadline = &deadline
+	f := slowFacts(doc, 0)
+	f.Cfg.IdleShutdownEnabled = true
+	if next, mutate, _ := decide(Ready, Event{Kind: EvSlowHost, Gen: 5, TokensPerSecond: 8}, f); next != Ready || mutate != nil {
+		t.Fatalf("next=%v mutate=%v, want the idle deadline to win over the pending verdict", next, mutate != nil)
+	}
+}
+
 func TestSlowFloorZeroIsOff(t *testing.T) {
 	doc := slowDoc(5, Ready)
 	f := slowFacts(doc, 0)
@@ -171,9 +183,9 @@ func TestSlowReplaceEndsRentalAsSlowHost(t *testing.T) {
 	}
 }
 
-// R2: the swap must not cut a request admitted just before it committed.
-// Draining (unlike Destroying) keeps the conn open, and the existing T26
-// row refuses to destroy while a request is still in flight.
+// The swap must not cut a request admitted just before it committed.
+// Draining keeps the conn open and waits for in-flight requests up to
+// the drain timeout before destroying.
 func TestSlowSwapKeepsConnAndWaitsForInFlightBeforeDestroying(t *testing.T) {
 	c := readyController(t)
 	c.deps.Config.Model.MinDecodeTokensPerSecond = 20
@@ -199,7 +211,7 @@ func TestSlowSwapKeepsConnAndWaitsForInFlightBeforeDestroying(t *testing.T) {
 	}
 
 	// A request that raced an Admit in before the swap committed: Draining
-	// must not destroy while it is still in flight.
+	// must not destroy on a Tick while it is still in flight.
 	doc := loadDoc(t, c)
 	now := c.deps.Clock.Now()
 	if next, _, _ := decide(Draining, Event{Kind: EvTick}, Facts{Now: now, Doc: doc, InFlight: 1}); next != Draining {

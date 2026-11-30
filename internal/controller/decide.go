@@ -508,11 +508,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			return nil
 		}, nil
 
-	// The swap waits for a quiet moment; desired stays RUNNING so the retry
-	// path rents another machine under prewarm rules. It goes through
-	// Draining, not straight to Destroying: an Admit that raced in after
-	// this InFlight==0 read must still see its stream through, and
-	// Draining (unlike Destroying) keeps the conn open until T26 fires.
+	// Swap when quiet: desired stays RUNNING so the retry rents a replacement.
+	// Draining, not Destroying, keeps the conn for an Admit that raced this read.
 	// The idle deadline and the lifetime cap win over a pending verdict.
 	case state == Ready && ev.Kind == EvSlowHost && f.InFlight == 0 && f.Doc.Desired == store.DesiredRunning &&
 		f.Doc.Instance != nil && f.Doc.Instance.SlowHost != nil && ev.Gen == f.Doc.Generation &&
@@ -548,8 +545,8 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 		}, nil
 
 	// T27: the instance vanished before Ready, or while draining —
-	// close the ledger entry; desired is left alone (already STOPPED
-	// if Draining, kept RUNNING before Ready so the backoff retries).
+	// close the ledger entry; desired is left alone, RUNNING or STOPPED,
+	// so a RUNNING desire (before Ready, or mid slow-host swap) retries.
 	case (isCreatingBootingOrLoading(state) || state == Draining) && ev.Kind == EvVanished:
 		return Idle, func(d *store.Document) error {
 			if d.Instance == nil || d.Generation != ev.Gen {
