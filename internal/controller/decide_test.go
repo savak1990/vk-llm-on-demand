@@ -1099,6 +1099,46 @@ func TestTransitionTable(t *testing.T) {
 		}
 	})
 
+	t.Run("T32_prewarm_start_gets_first_idle_window", func(t *testing.T) {
+		doc, _ := store.NewDocument("iid")
+		doc.Generation = 3
+		doc.StartOrigin = originPrewarm
+		doc.Instance = &store.Instance{State: Loading.String()}
+		cfg := config.Controller{IdleShutdownEnabled: true, IdleShutdownTimeout: 30 * time.Minute, PrewarmFirstIdleWindow: 10 * time.Minute}
+		_, mutate, _ := decide(Loading, Event{Kind: EvHealthOK, Gen: 3}, Facts{Now: now, Doc: doc, Cfg: cfg})
+		got := doc
+		if err := mutate(&got); err != nil {
+			t.Fatalf("mutate: %v", err)
+		}
+		if want := now.Add(10 * time.Minute); !got.Instance.IdleDeadline.Equal(want) {
+			t.Fatalf("IdleDeadline = %v, want %v", got.Instance.IdleDeadline, want)
+		}
+	})
+
+	t.Run("T3_explicit_start_upgrades_prewarm_and_restores_window", func(t *testing.T) {
+		doc, _ := store.NewDocument("iid")
+		doc.Desired = store.DesiredRunning
+		doc.StartOrigin = originPrewarm
+		ready := now.Add(-2 * time.Minute)
+		short := ready.Add(10 * time.Minute)
+		doc.Instance = &store.Instance{State: Ready.String(), ReadyAt: &ready, IdleDeadline: &short}
+		cfg := config.Controller{IdleShutdownEnabled: true, IdleShutdownTimeout: 30 * time.Minute, PrewarmFirstIdleWindow: 10 * time.Minute}
+		_, mutate, _ := decide(Ready, Event{Kind: EvStart}, Facts{Now: now, Doc: doc, Cfg: cfg})
+		if mutate == nil {
+			t.Fatal("T3: want a mutate that upgrades the origin")
+		}
+		got := doc
+		if err := mutate(&got); err != nil {
+			t.Fatalf("mutate: %v", err)
+		}
+		if got.StartOrigin != originExplicit {
+			t.Fatalf("StartOrigin = %q, want explicit", got.StartOrigin)
+		}
+		if want := ready.Add(30 * time.Minute); !got.Instance.IdleDeadline.Equal(want) {
+			t.Fatalf("IdleDeadline = %v, want %v", got.Instance.IdleDeadline, want)
+		}
+	})
+
 	t.Run("unlisted_pair_is_noop", func(t *testing.T) {
 		doc, _ := store.NewDocument("iid")
 		next, mutate, effects := decide(Idle, Event{Kind: EvHealthOK}, Facts{Now: now, Doc: doc})

@@ -7,6 +7,13 @@ import (
 	"github.com/savak1990/vk-llm-on-demand/internal/store"
 )
 
+// State is the lifecycle state from memory; it never reads the store.
+func (c *Controller) State() State {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state
+}
+
 // Status is a memory copy; it reads the store (never the provider) to
 // fill in document-sourced fields like GPUName and SpendInstanceUSD.
 func (c *Controller) Status() Snapshot {

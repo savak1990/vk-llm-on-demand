@@ -8,6 +8,8 @@ import (
 	"time"
 
 	fakeclock "github.com/savak1990/vk-llm-on-demand/internal/clock/fake"
+	"github.com/savak1990/vk-llm-on-demand/internal/config"
+	"github.com/savak1990/vk-llm-on-demand/internal/store"
 	"github.com/savak1990/vk-llm-on-demand/internal/tunnel"
 )
 
@@ -153,6 +155,31 @@ func TestComputeIdleDeadline(t *testing.T) {
 	}
 	if got := computeIdleDeadline(&later, &readyAt, timeout); !got.Equal(later.Add(timeout)) {
 		t.Fatalf("earlier lastInferenceFinishedAt loses: got %v, want %v", got, later.Add(timeout))
+	}
+}
+
+func TestIdleDeadlineFor(t *testing.T) {
+	ready := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	last := ready.Add(5 * time.Minute)
+	cfg := config.Controller{IdleShutdownTimeout: 30 * time.Minute, PrewarmFirstIdleWindow: 10 * time.Minute}
+	cases := []struct {
+		name   string
+		inst   store.Instance
+		origin string
+		want   time.Time
+	}{
+		{"prewarm unused", store.Instance{ReadyAt: &ready}, originPrewarm, ready.Add(10 * time.Minute)},
+		{"prewarm used", store.Instance{ReadyAt: &ready, LastInferenceFinishedAt: &last}, originPrewarm, last.Add(30 * time.Minute)},
+		{"demand unused", store.Instance{ReadyAt: &ready}, originDemand, ready.Add(30 * time.Minute)},
+		{"explicit unused", store.Instance{ReadyAt: &ready}, originExplicit, ready.Add(30 * time.Minute)},
+		{"not ready", store.Instance{}, originPrewarm, time.Time{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := idleDeadlineFor(&tc.inst, tc.origin, cfg); !got.Equal(tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

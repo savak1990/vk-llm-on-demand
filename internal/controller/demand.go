@@ -11,11 +11,12 @@ import (
 const (
 	originExplicit = "explicit"
 	originDemand   = "demand"
+	originPrewarm  = "prewarm"
 )
 
 func originOf(ev Event) string {
-	if ev.Origin == originDemand {
-		return originDemand
+	if ev.Origin == originDemand || ev.Origin == originPrewarm {
+		return ev.Origin
 	}
 	return originExplicit
 }
@@ -28,26 +29,45 @@ func setStartOrigin(d *store.Document, ev Event) {
 	}
 }
 
-// Demand starts the GPU through the same gates as Start and keeps the
-// start alive until until; it never moves the idle deadline.
-func (c *Controller) Demand(ctx context.Context, keyID string, until time.Time) (Snapshot, error) {
+// demandGate reports whether an unattended start may proceed: on-demand
+// mode only, a no-op in service, refused while the GPU drains. A chat
+// during a destroy waits for the next GPU; a prewarm never undoes a stop.
+func (c *Controller) demandGate(origin string) (snap Snapshot, ok bool, err error) {
 	if c.deps.Config.ProvisioningMode != "on-demand" {
-		return c.Status(), ErrBackendUnavailable
+		return c.Status(), false, ErrBackendUnavailable
 	}
 	c.mu.Lock()
 	state := c.state
 	c.mu.Unlock()
 	switch {
 	case inService(state):
-		return c.Status(), nil
-	case state == Draining:
-		return c.Status(), ErrDraining
+		return c.Status(), false, nil
+	case state == Draining, state == Destroying && origin == originPrewarm:
+		return c.Status(), false, ErrDraining
+	}
+	return Snapshot{}, true, nil
+}
+
+// Demand starts the GPU through the same gates as Start and keeps the
+// start alive until until; it never moves the idle deadline.
+func (c *Controller) Demand(ctx context.Context, keyID string, until time.Time) (Snapshot, error) {
+	if snap, ok, err := c.demandGate(originDemand); !ok {
+		return snap, err
 	}
 	c.demandMu.Lock()
 	c.demandKeyID = keyID
 	c.demandMu.Unlock()
 	c.extendDemand(until)
 	return c.callerEvent(ctx, Event{Kind: EvStart, Origin: originDemand, KeyID: keyID})
+}
+
+// Prewarm starts the GPU for a client that just opened; unlike Demand it
+// arms no demand deadline, so nothing cancels it before Ready.
+func (c *Controller) Prewarm(ctx context.Context, keyID string) (Snapshot, error) {
+	if snap, ok, err := c.demandGate(originPrewarm); !ok {
+		return snap, err
+	}
+	return c.callerEvent(ctx, Event{Kind: EvStart, Origin: originPrewarm, KeyID: keyID})
 }
 
 func (c *Controller) extendDemand(until time.Time) {
