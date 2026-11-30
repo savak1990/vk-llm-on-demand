@@ -47,3 +47,52 @@ func anthropicErrorJSON(status int, message string) []byte {
 func anthropicErrorEvent(message string) string {
 	return "event: error\ndata: " + string(anthropicErrorJSON(http.StatusInternalServerError, message)) + "\n\n"
 }
+
+func isProgressBlock(b map[string]json.RawMessage) bool {
+	var typ, text string
+	_ = json.Unmarshal(b["type"], &typ)
+	switch typ {
+	case "text":
+		_ = json.Unmarshal(b["text"], &text)
+		return strings.TrimSpace(text) == visibleStatusLine
+	case "thinking":
+		_ = json.Unmarshal(b["thinking"], &text)
+		return strings.HasPrefix(text, progressPrefix) || strings.HasPrefix(text, legacyProgressPrefix)
+	}
+	return false
+}
+
+// stripAnthropicProgress removes the held turn's status and progress blocks that
+// Claude Code resends; an assistant message left empty is removed.
+func stripAnthropicProgress(body map[string]json.RawMessage) {
+	var msgs []map[string]json.RawMessage
+	if json.Unmarshal(body["messages"], &msgs) != nil {
+		return
+	}
+	kept, changed := msgs[:0], false
+	for _, m := range msgs {
+		var role string
+		_ = json.Unmarshal(m["role"], &role)
+		var blocks []map[string]json.RawMessage
+		if role != "assistant" || json.Unmarshal(m["content"], &blocks) != nil {
+			kept = append(kept, m)
+			continue
+		}
+		out := blocks[:0]
+		for _, b := range blocks {
+			if isProgressBlock(b) {
+				changed = true
+				continue
+			}
+			out = append(out, b)
+		}
+		if len(out) == 0 && len(blocks) > 0 {
+			continue
+		}
+		m["content"], _ = json.Marshal(out)
+		kept = append(kept, m)
+	}
+	if changed {
+		body["messages"], _ = json.Marshal(kept)
+	}
+}

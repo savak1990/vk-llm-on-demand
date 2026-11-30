@@ -265,3 +265,52 @@ func TestMessagesMidStreamDropIsErrorEvent(t *testing.T) {
 		t.Fatalf("ReportUpstreamFailure calls = %v", fc.upstreamErr)
 	}
 }
+
+func TestStripAnthropicProgress(t *testing.T) {
+	const in = `{"model":"m","messages":[
+	 {"role":"user","content":[{"type":"text","text":"hi"}]},
+	 {"role":"system","content":"hook output"},
+	 {"role":"assistant","content":[
+	   {"type":"text","text":"⏳ Starting the GPU (3–6 min). Progress is in the thinking block.\n\n"},
+	   {"type":"thinking","thinking":"vk-llm › Looking for a GPU offer\n\nvk-llm › Ready.\n\n","signature":""},
+	   {"type":"thinking","thinking":"the model's own reasoning","signature":""},
+	   {"type":"text","text":"answer"}]},
+	 {"role":"user","content":"more"},
+	 {"role":"assistant","content":[{"type":"text","text":"⏳ Starting the GPU (3–6 min). Progress is in the thinking block.\n\n"},{"type":"thinking","thinking":"[vk-llm] old","signature":""}]},
+	 {"role":"user","content":"again"}]}`
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(in), &body); err != nil {
+		t.Fatal(err)
+	}
+	stripAnthropicProgress(body)
+	var msgs []struct {
+		Role    string          `json:"role"`
+		Content json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(body["messages"], &msgs); err != nil {
+		t.Fatal(err)
+	}
+	roles := []string{}
+	for _, m := range msgs {
+		roles = append(roles, m.Role)
+	}
+	if strings.Join(roles, ",") != "user,system,assistant,user,user" {
+		t.Fatalf("roles %v", roles)
+	}
+	got := string(msgs[2].Content)
+	if strings.Contains(got, "Starting the GPU") || strings.Contains(got, "vk-llm ›") ||
+		!strings.Contains(got, "the model's own reasoning") || !strings.Contains(got, `"answer"`) {
+		t.Fatalf("assistant content %s", got)
+	}
+}
+
+func TestStripAnthropicProgressLeavesCleanBodyAlone(t *testing.T) {
+	const in = `{"messages":[{"role":"assistant","content":[{"type":"text","text":"hi"}]}],"z":1}`
+	var body map[string]json.RawMessage
+	_ = json.Unmarshal([]byte(in), &body)
+	before := string(body["messages"])
+	stripAnthropicProgress(body)
+	if string(body["messages"]) != before {
+		t.Fatalf("changed: %s", body["messages"])
+	}
+}

@@ -112,7 +112,12 @@ func (g *Gateway) handleInference(w http.ResponseWriter, r *http.Request) {
 	rec.clamped = clamped
 	rec.maxTokensRequested = requested
 
-	stripProgress(body)
+	rec.anthropic = isAnthropic(r)
+	if rec.anthropic {
+		stripAnthropicProgress(body)
+	} else {
+		stripProgress(body)
+	}
 
 	status := g.deps.Controller.Status()
 	gen := status.Generation
