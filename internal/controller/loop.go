@@ -168,6 +168,13 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 		}
 		workerFailed = doc.ServerFailedInRow < maxServerFailures && committed.ServerFailedInRow >= maxServerFailures
 		doc = committed
+		// An outbid skips the backoff, so its destroy confirmation also
+		// retries at once instead of waiting for the next reconcile tick.
+		if state == Destroying && next == Idle && doc.Desired == store.DesiredRunning {
+			if op := findOp(&doc, createOpKey(doc.Generation)); op != nil && op.Outcome == "outbid" {
+				c.postEvent(Event{Kind: EvTick, Gen: doc.Generation})
+			}
+		}
 		if state == Searching && next == Creating && doc.Instance != nil && (c.deps.Config.Cache.MaxCaches > 0 || doc.Instance.Cache == "hit") {
 			result := "miss"
 			if doc.Instance.Cache == "hit" {
@@ -642,6 +649,11 @@ func (c *Controller) pollTick(ctx context.Context) {
 		effCtx := c.effCtx()
 		c.spawn(func() { dispatchProbe(effCtx, c, effProbe{gen: gen}) })
 		c.spawn(func() { c.readProgress(effCtx, gen) })
+		if interruptible(c.deps.Config) {
+			if id, ok := c.currentProviderID(ctx); ok {
+				c.spawn(func() { dispatchGet(effCtx, c, effGet{id: id, gen: gen}) })
+			}
+		}
 	}
 	if isCreatingBootingOrLoading(state) {
 		c.armTimer(timerPoll, c.deps.Clock.Now().Add(pollInterval))

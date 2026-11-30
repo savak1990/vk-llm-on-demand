@@ -315,7 +315,7 @@ func dispatchProbe(ctx context.Context, c *Controller, e effProbe) {
 	c.postEvent(Event{Kind: EvHealthOK, Gen: e.gen})
 }
 
-// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused and cancelled ones, and caps it at 1 min after a machine deny.
+// nextCreateAllowedAt doubles the wait per failed create since the last Ready, skipping refused, cancelled and outbid ones, and caps it at 1 min after a machine deny.
 func nextCreateAllowedAt(ops []store.Op) time.Time {
 	n := 0
 	var latest string
@@ -328,7 +328,7 @@ func nextCreateAllowedAt(ops []store.Op) time.Time {
 		if op.Outcome == "ready" {
 			break
 		}
-		if op.Outcome == "refused" || op.Outcome == "cancelled" {
+		if op.Outcome == "refused" || op.Outcome == "cancelled" || op.Outcome == "outbid" {
 			continue
 		}
 		if n == 0 {

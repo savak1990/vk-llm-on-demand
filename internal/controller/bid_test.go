@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/savak1990/vk-llm-on-demand/internal/provider"
 )
 
@@ -66,5 +67,90 @@ func TestOnDemandCreateHasNoBid(t *testing.T) { // R1
 		if strings.Contains(string(raw), k) {
 			t.Fatalf("on-demand document has %s: %s", k, raw)
 		}
+	}
+}
+
+func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
+	for _, phase := range []string{"booting", "loading"} {
+		t.Run(phase, func(t *testing.T) {
+			h := newBidHarness(t)
+			h.prov.SetOffers(
+				provider.Offer{ID: 31, MachineID: 131, HostID: 900, GPUName: "L40S", MinBid: 400000, DphBase: 400000, Hourly: 440000, DiskSpaceGB: 200, InetDownMbps: 900},
+				provider.Offer{ID: 33, MachineID: 133, HostID: 901, GPUName: "L40S", MinBid: 450000, DphBase: 450000, Hourly: 490000, DiskSpaceGB: 200, InetDownMbps: 900},
+			)
+			h.worker.SetProbeSequence(ProbeLoading)
+			// The fake numbers instances from 1. A status sequence set before the
+			// first get skips the fake's own "running" step, so Booting never ends.
+			if phase == "booting" {
+				h.prov.SetStatusSequence(1, provider.StatusOutbid, provider.StatusOutbid, provider.StatusOutbid)
+			}
+			before := testutil.ToFloat64(provisionAttemptsTotal.WithLabelValues("outbid"))
+			t0 := h.clk.Now()
+			if _, err := h.ctl.Start(context.Background()); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			if phase == "loading" {
+				for h.ctl.Status().Public != "LOADING_MODEL" {
+					if h.clk.Now().Sub(t0) > time.Minute {
+						t.Fatalf("status = %+v, want LOADING_MODEL within 60 s", h.ctl.Status())
+					}
+					h.Settle(h.clk.Now().Add(time.Second))
+				}
+				h.prov.SetStatusSequence(1, provider.StatusOutbid, provider.StatusOutbid, provider.StatusOutbid)
+			}
+			h.Settle(t0.Add(30 * time.Second))
+
+			doc, _, _ := h.store.Load(context.Background())
+			op := findOp(&doc, createOpKey(1))
+			if op == nil || op.Outcome != "outbid" {
+				t.Fatalf("create-1 = %+v, want outcome outbid", op)
+			}
+			if got := testutil.ToFloat64(provisionAttemptsTotal.WithLabelValues("outbid")) - before; got != 1 {
+				t.Fatalf("outbid metric delta = %v, want 1", got)
+			}
+			if len(doc.HostFaults) != 0 {
+				t.Fatalf("host faults = %+v, want none", doc.HostFaults)
+			}
+			if n := h.prov.Calls("create"); n != 2 {
+				t.Fatalf("creates = %d, want 2 (next offer at once)", n)
+			}
+			if doc.AttemptsThisHour.Count != 2 {
+				t.Fatalf("AttemptsThisHour = %+v, want 2 (outbid not refunded)", doc.AttemptsThisHour)
+			}
+			deny := false
+			for _, e := range doc.MachineDenylist {
+				if e.MachineID == 131 && e.Until.Sub(t0) <= time.Hour+time.Minute {
+					deny = true
+				}
+			}
+			if !deny {
+				t.Fatalf("denylist = %+v, want machine 131 for about 1h", doc.MachineDenylist)
+			}
+		})
+	}
+}
+
+func TestThreeOutbidsExhaustAttempts(t *testing.T) { // AC6
+	h := newBidHarness(t)
+	var offers []provider.Offer
+	for i := 0; i < 5; i++ {
+		offers = append(offers, provider.Offer{ID: int64(40 + i), MachineID: int64(140 + i), HostID: int64(940 + i), GPUName: "L40S",
+			MinBid: 400000, DphBase: 400000, Hourly: 440000, DiskSpaceGB: 200, InetDownMbps: 900})
+	}
+	h.prov.SetOffers(offers...)
+	h.worker.SetProbeSequence(ProbeLoading)
+	for id := provider.InstanceID(1); id <= 4; id++ {
+		h.prov.SetStatusSequence(id, provider.StatusOutbid, provider.StatusOutbid, provider.StatusOutbid)
+	}
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(5 * time.Minute))
+	if n := h.prov.Calls("create"); n != 3 {
+		t.Fatalf("creates = %d, want 3", n)
+	}
+	if s := h.ctl.Status(); s.Unavailable != "attempts_exhausted" {
+		t.Fatalf("Unavailable = %q, want attempts_exhausted", s.Unavailable)
 	}
 }

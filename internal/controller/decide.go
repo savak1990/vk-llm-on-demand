@@ -323,6 +323,9 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			}
 			d.Instance.State = Destroying.String()
 			switch {
+			case before && ev.Status == provider.StatusOutbid && opOpen(d, createOpKey(d.Generation)):
+				finishOp(d, createOpKey(d.Generation), "outbid", f.Now)
+				d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(time.Hour)})
 			case before && spawnedNotHealthy(f.WorkerStages) && opOpen(d, createOpKey(d.Generation)):
 				serverFailure(d, f.WorkerLoadLog, f.Now)
 			case before:
