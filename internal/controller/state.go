@@ -105,7 +105,7 @@ const (
 type Event struct {
 	Kind   EventKind
 	Gen    int64
-	Origin string // "" means explicit; set to originDemand by Demand and by its own cancellation
+	Origin string // "" means explicit; set to originDemand by Demand (and its own cancellation) or originPrewarm by Prewarm
 	KeyID  string
 
 	Offer         provider.Offer
