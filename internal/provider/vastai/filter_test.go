@@ -83,3 +83,19 @@ func TestFilterBodyCountries(t *testing.T) {
 		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
 	}
 }
+
+func TestFilterBodyBid(t *testing.T) {
+	f := defaultFilter()
+	f.RentalType = provider.RentalInterruptible
+	got, err := json.MarshalIndent(buildFilterBody(f), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/filter_bid.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("filter body mismatch:\ngot:  %s\nwant: %s", got, want)
+	}
+}

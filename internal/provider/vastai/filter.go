@@ -9,7 +9,7 @@ func buildFilterBody(f provider.OfferFilter) map[string]any {
 		"storage_cost":   map[string]any{"lte": f.MaxStoragePerGBMonth.USD()},
 		"verified":       map[string]any{"eq": true},
 		"rentable":       map[string]any{"eq": true},
-		"type":           "ondemand",
+		"type":           rentalType(f),
 		"order":          [][]string{{"dph_total", "asc"}}, // Vast returns at most 64 offers and ignores limit; ordering keeps the cheapest
 	}
 	if len(f.GPUNames) > 0 {
@@ -61,4 +61,11 @@ func buildFilterBody(f provider.OfferFilter) map[string]any {
 		b["host_id"] = map[string]any{"notin": f.ExcludeHostIDs}
 	}
 	return b
+}
+
+func rentalType(f provider.OfferFilter) string {
+	if f.RentalType == provider.RentalInterruptible {
+		return "bid"
+	}
+	return "ondemand"
 }

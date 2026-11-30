@@ -17,7 +17,7 @@ func TestStatusMapping(t *testing.T) {
 		{"loading-xyz", StatusOther, false},
 	}
 	for _, c := range cases {
-		got := MapStatus(c.raw)
+		got := MapStatus(c.raw, false)
 		if got != c.want {
 			t.Errorf("MapStatus(%q) = %v, want %v", c.raw, got, c.want)
 		}

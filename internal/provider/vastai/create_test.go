@@ -689,3 +689,55 @@ func TestCreateVastReasonTruncated(t *testing.T) {
 		t.Fatalf("err = %v, want the msg cut to 300 characters", err)
 	}
 }
+
+func TestCreateBidBody(t *testing.T) {
+	s := newCreateTestServer(0)
+	defer s.srv.Close()
+	c := fakeclock.New(time.Unix(0, 0))
+	cl, _ := newTestClient(t, s.srv, c)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := cl.CreateInstance(context.Background(), provider.CreateRequest{
+			OfferID: 1, Image: "img", Label: "vkllm:test:bid", BidPrice: 440000,
+		})
+		done <- err
+	}()
+	c.BlockUntil(1)
+	c.Advance(2 * time.Second)
+	if err := <-done; err != nil {
+		t.Fatalf("CreateInstance: %v", err)
+	}
+	s.mu.Lock()
+	body := s.lastPutBody
+	s.mu.Unlock()
+	if body["price"] != 0.44 || body["cancel_unavail"] != true {
+		t.Fatalf("price=%v cancel_unavail=%v, want 0.44 and true", body["price"], body["cancel_unavail"])
+	}
+}
+
+func TestCreateOnDemandHasNoBidKeys(t *testing.T) {
+	s := newCreateTestServer(0)
+	defer s.srv.Close()
+	c := fakeclock.New(time.Unix(0, 0))
+	cl, _ := newTestClient(t, s.srv, c)
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := cl.CreateInstance(context.Background(), provider.CreateRequest{OfferID: 1, Image: "img", Label: "vkllm:test:od"})
+		done <- err
+	}()
+	c.BlockUntil(1)
+	c.Advance(2 * time.Second)
+	if err := <-done; err != nil {
+		t.Fatalf("CreateInstance: %v", err)
+	}
+	s.mu.Lock()
+	body := s.lastPutBody
+	s.mu.Unlock()
+	for _, k := range []string{"price", "cancel_unavail"} {
+		if _, ok := body[k]; ok {
+			t.Fatalf("on-demand create body has %q: %v", k, body)
+		}
+	}
+}
