@@ -104,7 +104,9 @@ func (c *Controller) Demand(ctx context.Context, keyID string, until time.Time) 
 - State `Searching` to `Loading`: coalesced, no second instance (ADR 0011
   §2). The deadline becomes `max(deadline, until)`.
 - State `Ready` or `Serving`: no-op.
-- State `Draining` or `Destroying`: returns `ErrDraining`.
+- State `Draining` or `Destroying`: returns `ErrDraining`. CORE-330 changed
+  this for `Destroying`: `Demand` there is now accepted and raises desired
+  to `RUNNING`. `Draining` is unchanged.
 
 **Start origin.** `store.Document.StartOrigin` is `explicit` or `demand`,
 written when a start is accepted (T1, or the backoff row that records the

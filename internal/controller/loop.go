@@ -159,7 +159,7 @@ func (c *Controller) processEvent(ctx context.Context, ev Event) error {
 			c.deps.Log.Warn("controller: offer refused, machine denylisted for 1h", "machine_id", doc.Instance.Offer.MachineID,
 				"refused_in_row", doc.RefusedInRow+1, "start_ended", ev.Reason == "offers_refused", "err", ev.Err)
 		}
-		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && spawnedNotHealthy(stages)
+		terminalFailure := ev.Kind == EvProviderObserved && ev.Status.Terminal() && ev.Status != provider.StatusOutbid && spawnedNotHealthy(stages)
 		if (ev.Kind == EvServerFailed || terminalFailure) && isCreatingBootingOrLoading(state) && c.deps.Log != nil {
 			c.deps.Log.Warn("controller: llama-server failed before ready", "gen", ev.Gen, "load_log", strings.Join(ll, " | "))
 		}

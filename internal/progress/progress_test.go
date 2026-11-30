@@ -65,10 +65,8 @@ func TestReplaceLineDuringDestroy(t *testing.T) {
 	}
 }
 
-// TestDyingStateSuppressesOldInstanceMilestones: a fresh tracker handed a
-// FAILED/DELETING state that still carries the dying machine's MachineID
-// and GPUName must not print that machine's own milestones (offer, boot,
-// download) — only the replace line.
+// A FAILED/DELETING state that still carries the dying machine's id must
+// not print that machine's own milestones — only the replace line.
 func TestDyingStateSuppressesOldInstanceMilestones(t *testing.T) {
 	for _, public := range []string{"FAILED", "DELETING"} {
 		var tr Tracker

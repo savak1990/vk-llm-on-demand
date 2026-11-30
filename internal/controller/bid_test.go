@@ -138,14 +138,50 @@ func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
 			}
 			deny := false
 			for _, e := range doc.MachineDenylist {
-				if e.MachineID == 131 && e.Until.Sub(t0) <= time.Hour+time.Minute {
+				if e.MachineID == 131 && e.Until.Sub(outbidSetAt) >= time.Hour-time.Minute && e.Until.Sub(outbidSetAt) <= time.Hour+time.Minute {
 					deny = true
 				}
 			}
 			if !deny {
-				t.Fatalf("denylist = %+v, want machine 131 for about 1h", doc.MachineDenylist)
+				t.Fatalf("denylist = %+v, want machine 131 for about 1h from %v", doc.MachineDenylist, outbidSetAt)
 			}
 		})
+	}
+}
+
+// TestOutbidWinsOverServerFailure: the worker already spawned llama-server
+// but it never reported healthy when the outbid lands, so the terminal
+// observation could read as either a server failure or an outbid. The
+// outbid must win: no server-failure bookkeeping at all.
+func TestOutbidWinsOverServerFailure(t *testing.T) {
+	h := newBidHarness(t)
+	h.prov.SetOffers(bidOffers()[0])
+	h.worker.SetProbeSequence(ProbeLoading)
+	h.worker.SetProgressSequence(DownloadProgress{Stages: []string{"server_spawn"}})
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	for h.ctl.Status().Public != "LOADING_MODEL" {
+		if h.clk.Now().Sub(t0) > time.Minute {
+			t.Fatalf("status = %+v, want LOADING_MODEL within 60 s", h.ctl.Status())
+		}
+		h.Settle(h.clk.Now().Add(time.Second))
+	}
+	outbidSetAt := h.clk.Now()
+	h.prov.SetStatusSequence(1, provider.StatusOutbid, provider.StatusOutbid)
+	h.Settle(outbidSetAt.Add(15 * time.Second))
+
+	doc, _, _ := h.store.Load(context.Background())
+	op := findOp(&doc, createOpKey(1))
+	if op == nil || op.Outcome != "outbid" {
+		t.Fatalf("create-1 = %+v, want outcome outbid", op)
+	}
+	if doc.ServerFailedInRow != 0 {
+		t.Fatalf("ServerFailedInRow = %d, want 0", doc.ServerFailedInRow)
+	}
+	if len(doc.PairDenylist) != 0 || len(doc.VramFloors) != 0 {
+		t.Fatalf("doc = PairDenylist %+v VramFloors %+v, want neither", doc.PairDenylist, doc.VramFloors)
 	}
 }
 

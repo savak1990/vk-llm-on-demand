@@ -150,6 +150,9 @@ op.
   skipped by the backoff, so the next search runs at once.
 - `outbid` is not in `hostFaultOutcomes` and does not count as a server
   failure.
+- Once the outbid's destroy confirms with desired still `RUNNING`, the
+  controller posts an immediate tick rather than waiting for the next
+  reconcile pass, so the search for a replacement starts at once.
 - The create still counts toward `AttemptsThisHour`; unlike `refused`, it
   is not given back, because a bid instance can bill storage. After
   `maxProvisionAttemptsPerHour` creates the start ends with
@@ -172,7 +175,10 @@ shorter than detection, destroy and absence confirmation together.
 - The gateway holds a streaming request in Destroying when desired is
   `RUNNING`: `startFailed` is false for `DELETING` and `FAILED` with
   desired `RUNNING`. The progress stream shows a "replacing the GPU" line,
-  not a failure line.
+  not a failure line. A held stream shows no progress lines once its
+  start has failed (desired not `RUNNING`), and no lines about the dying
+  machine while the state is `FAILED` or `DELETING` — only the replace
+  line.
   A non-streaming request gets today's `503 gpu_cold_start` with
   `Retry-After`.
 - After T29 confirms absence, Idle with desired `RUNNING` searches again
@@ -197,8 +203,9 @@ shorter than detection, destroy and absence confirmation together.
   `interruptible` mode, a loss found by the probes (T24) makes one
   `GetInstance` call, bounded to 10 s, before the destroy to choose between
   the two; an error or a timeout means `lost`.
-- `vk-llm rentals` shows the rental type and the bid; `vk-llm status`
-  shows the rental type of the current GPU.
+- `vk-llm rentals` shows the bid next to the price, which marks an
+  interruptible rental; `vk-llm status` shows the rental type of the
+  current GPU.
 - `vkllm_provision_attempts_total` gains the outcome label `outbid`.
 
 ### Failure conditions
@@ -211,7 +218,7 @@ shorter than detection, destroy and absence confirmation together.
 | Outbid before Ready | `outbid`; next offer at once; counts toward the hourly cap |
 | Outbid while Ready or idle | Destroy; a waiting request starts the next GPU |
 | Outbid while Destroying | Destroy continues until absence is confirmed |
-| Outbid during a drain | Probes fail, drain ends, destroy continues |
+| Outbid during a drain | In-flight requests fail, the drain ends, destroy continues |
 | `GetInstance` fails during the T24 label check | Outcome `lost`; the destroy is not delayed beyond 10 s |
 
 ## Requirements
@@ -242,7 +249,7 @@ shorter than detection, destroy and absence confirmation together.
    the create body. Golden-file tests for both modes.
 2. Config and chart: the two keys, schema bounds, Go validation, env
    wiring.
-3. Offer choice: repricing in `dispatchSearch`, the second `Admit`. Table
+3. Offer choice: repricing in `dispatchSearch`, the second cap check. Table
    tests on fixed offer lists.
 4. Controller, before Ready: the poll in Loading, `outbid` in T14, the
    denylist, the backoff skip, no attempt refund, not a host fault.
