@@ -97,6 +97,14 @@ kinds="$(yq -N '.kind' "$tmp/inner-dev.yaml" | sort -u | tr '\n' ' ')"
   echo "gitops-check: dev renders kinds '$kinds'" >&2
   exit 1
 }
+helm template gpu-on-demand deploy/helm/gpu-on-demand --namespace llm-dev -f "$tmp/values-dev.yaml" \
+  --set ingress.enabled=true --set ingress.insecurePlaintext=true > "$tmp/ingress.yaml"
+ing_paths="$(yq -N 'select(.kind == "Ingress") | .spec.rules[].http.paths[].path' "$tmp/ingress.yaml" | sort | tr '\n' ' ')"
+route_paths="$(yq -N 'select(.kind == "HTTPRoute") | .spec.rules[].matches[].path.value' "$tmp/inner-dev.yaml" | sort | tr '\n' ' ')"
+[ "$ing_paths" = "/api/v1 /v1 " ] && [ "$route_paths" = "/api/v1 /v1 " ] || {
+  echo "gitops-check: Ingress ('$ing_paths') and HTTPRoute ('$route_paths') must expose exactly /v1 and /api/v1: the root /models paths let an inference key start and stop the GPU" >&2
+  exit 1
+}
 
 helm lint chat "${SET[@]}"
 helm template vk-llm-chat chat --namespace chat "${SET[@]}" > "$tmp/chat.yaml"
