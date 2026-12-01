@@ -8,7 +8,9 @@ before session cost; session cost still ranks the offers inside one
 profile) and the CORE-300 exclusion of an automatic VRAM fit check.
 Changes the default `maxHourlyPriceUSD` from $0.80 to $0.70.
 Amends ADR 0003 §5 (backoff after a machine deny, decision 11); the
-backoff part of decision 11 is superseded by ADR 0023 decision 7. ADR 0014 (the
+backoff part of decision 11 is superseded by ADR 0023 decision 7. The
+denylist and host-block durations of decisions 10 and 11 are superseded by
+[ADR 0028](0028-month-long-machine-denylist.md): 30 days per machine, 90 days per host. ADR 0014 (the
 cache preference), ADR 0022 (the model) and ADR 0023 (bid prices) stay.
 [ADR 0027](0027-slow-host-replacement.md) adds a slow-host counter next to
 the host faults, with its own reset rule and the same 3-fault, 30-day block.

@@ -38,7 +38,7 @@ func TestBootTimeoutDestroysAndCountsHostFault(t *testing.T) {
 		if op := findOp(&doc, createOpKey(5)); op.Outcome != "boot_timeout" {
 			t.Fatalf("%v: op = %+v", st, op)
 		}
-		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 146261 || !doc.MachineDenylist[0].Until.Equal(now.Add(24*time.Hour)) {
+		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 146261 || !doc.MachineDenylist[0].Until.Equal(now.Add(30*24*time.Hour)) {
 			t.Fatalf("%v: denylist = %+v", st, doc.MachineDenylist)
 		}
 		if h, _ := hostRecord(doc, cdiHost); h.Faults != 1 {

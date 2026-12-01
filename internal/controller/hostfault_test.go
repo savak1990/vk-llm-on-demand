@@ -64,7 +64,7 @@ func TestHostErrorFailsFast(t *testing.T) {
 		if op := findOp(&doc, createOpKey(5)); op == nil || op.Outcome != "host_error" {
 			t.Fatalf("%v/%v: op = %+v", tc.state, tc.status, op)
 		}
-		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 146261 || !doc.MachineDenylist[0].Until.Equal(now.Add(time.Hour)) {
+		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 146261 || !doc.MachineDenylist[0].Until.Equal(now.Add(30*24*time.Hour)) {
 			t.Fatalf("%v/%v: denylist = %+v", tc.state, tc.status, doc.MachineDenylist)
 		}
 		if h, ok := hostRecord(doc, cdiHost); !ok || h.Faults != 1 || !h.BlockedUntil.IsZero() {
@@ -161,7 +161,7 @@ func TestHostBlockedAfterThreeFaults(t *testing.T) {
 	third := carry(hostDoc(3, cdiHost, Booting), doc)
 	third.Cache.Volumes = append(third.Cache.Volumes, store.CacheVolume{Label: "seed", MachineID: 146261, HostID: cdiHost, State: store.CacheSeeding, InUseGen: 3, ModelURL: "u", SHA256: "s"})
 	_, doc, _ = applyEvent(t, Booting, Event{Kind: EvProviderObserved, Gen: 3, StatusMsg: daemonErr}, third, now)
-	if h, _ := hostRecord(doc, cdiHost); h.Faults != 3 || !h.BlockedUntil.Equal(now.Add(30*24*time.Hour)) {
+	if h, _ := hostRecord(doc, cdiHost); h.Faults != 3 || !h.BlockedUntil.Equal(now.Add(90*24*time.Hour)) {
 		t.Fatalf("after three faults: %+v", doc.HostFaults)
 	}
 	if got := searchFilter(Facts{Now: now, Doc: doc}).ExcludeHostIDs; !slices.Equal(got, []int64{cdiHost}) {
@@ -202,7 +202,7 @@ func TestHostExpiredBlockReblocksOnOneFault(t *testing.T) {
 		t.Fatal("an expired block is still live")
 	}
 	_, doc, _ = applyEvent(t, Booting, Event{Kind: EvDeadlineExpired, Gen: 8}, doc, now)
-	if h, _ := hostRecord(doc, cdiHost); !h.BlockedUntil.Equal(now.Add(30 * 24 * time.Hour)) {
+	if h, _ := hostRecord(doc, cdiHost); !h.BlockedUntil.Equal(now.Add(90 * 24 * time.Hour)) {
 		t.Fatalf("after one fault past an expired block: %+v", h)
 	}
 }

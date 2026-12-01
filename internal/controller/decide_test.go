@@ -669,8 +669,8 @@ func TestTransitionTable(t *testing.T) {
 		if got.Ops[0].Outcome != "deadline" || len(got.MachineDenylist) != 1 || got.MachineDenylist[0].MachineID != 42 {
 			t.Fatalf("T15 result: op=%+v denylist=%+v", got.Ops[0], got.MachineDenylist)
 		}
-		if !got.MachineDenylist[0].Until.Equal(now.Add(time.Hour)) {
-			t.Fatalf("T15 denylist until = %v, want %v", got.MachineDenylist[0].Until, now.Add(time.Hour))
+		if !got.MachineDenylist[0].Until.Equal(now.Add(30 * 24 * time.Hour)) {
+			t.Fatalf("T15 denylist until = %v, want %v", got.MachineDenylist[0].Until, now.Add(30*24*time.Hour))
 		}
 	})
 

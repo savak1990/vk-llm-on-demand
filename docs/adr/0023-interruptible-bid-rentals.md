@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed (2026-11-27, revised 2026-11-29). Implemented by [CORE-330](../../specs/core/330-P-interruptible-bid-rentals/spec.md).
+Proposed (2026-11-27, revised 2026-11-29). The outbid denylist lasts 30 days
+since [ADR 0028](0028-month-long-machine-denylist.md). Implemented by [CORE-330](../../specs/core/330-P-interruptible-bid-rentals/spec.md).
 Extends ADR 0018 (the offer cost model ranks the price charged) and ADR
 0024 (the model-derived search runs unchanged in both modes). Changes ADR
 0019: a request that arrives while the GPU is destroyed now waits for the

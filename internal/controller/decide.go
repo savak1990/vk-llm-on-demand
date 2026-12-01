@@ -217,7 +217,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				return errStale
 			}
 			finishOp(d, createOpKey(d.Generation), outcome, f.Now)
-			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(time.Hour)})
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 			if d.AttemptsThisHour.Count > 0 {
 				d.AttemptsThisHour.Count--
 			}
@@ -273,7 +273,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			}
 			d.Instance.State = Destroying.String()
 			finishOp(d, createOpKey(d.Generation), "host_error", f.Now)
-			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(time.Hour)})
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 			return nil
 		}, nil
 
@@ -329,11 +329,12 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			switch {
 			case before && ev.Status == provider.StatusOutbid && opOpen(d, createOpKey(d.Generation)):
 				finishOp(d, createOpKey(d.Generation), "outbid", f.Now)
-				d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(time.Hour)})
+				d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 			case before && spawnedNotHealthy(f.WorkerStages) && opOpen(d, createOpKey(d.Generation)):
 				serverFailure(d, f.WorkerLoadLog, f.Now)
 			case before:
 				finishOp(d, createOpKey(d.Generation), "failed_status", f.Now)
+				d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 			default:
 				d.Desired = store.DesiredStopped
 			}
@@ -361,7 +362,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 			finishOp(d, createOpKey(d.Generation), "deadline", f.Now)
 			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{
 				MachineID: d.Instance.Offer.MachineID,
-				Until:     f.Now.Add(time.Hour),
+				Until:     f.Now.Add(machineDenyTTL),
 			})
 			return nil
 		}, nil
@@ -380,7 +381,7 @@ func decide(state State, ev Event, f Facts) (next State, mutate func(*store.Docu
 				return nil
 			}
 			finishOp(d, createOpKey(d.Generation), "boot_timeout", f.Now)
-			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(24 * time.Hour)})
+			d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 			return nil
 		}, nil
 

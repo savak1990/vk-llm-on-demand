@@ -146,7 +146,7 @@ op.
 - Two consecutive `StatusOutbid` observations in Creating, Booting or
   Loading (row T14) go to Destroying with the create-op outcome `outbid`.
   The rule takes priority over the server-failure branch of T14.
-- `outbid` denylists the machine for 1 h, keeps desired `RUNNING`, and is
+- `outbid` denylists the machine for 30 days (ADR 0028), keeps desired `RUNNING`, and is
   skipped by the backoff, so the next search runs at once.
 - `outbid` is not in `hostFaultOutcomes` and does not count as a server
   failure.
@@ -296,7 +296,7 @@ shorter than detection, destroy and absence confirmation together.
   `"cancel_unavail": true`; an on-demand create body carries neither.
 - AC5. A fake instance with `is_bid` true and `actual_status` `stopped`
   in Booting, and again in Loading, reaches Destroying with op `outbid`
-  within 15 s. The machine is denylisted for 1 h, no host fault is
+  within 15 s. The machine is denylisted for 30 days, no host fault is
   recorded, the next create runs with no backoff, and `AttemptsThisHour`
   is 2.
 - AC6. Three outbids in one hour end the start with `attempts_exhausted`.

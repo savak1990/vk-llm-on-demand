@@ -1,15 +1,8 @@
 package controller
 
-import (
-	"time"
+import "github.com/savak1990/vk-llm-on-demand/internal/store"
 
-	"github.com/savak1990/vk-llm-on-demand/internal/store"
-)
-
-const (
-	slowCheckMinTokens = 500
-	slowHostDenyTTL    = 30 * 24 * time.Hour
-)
+const slowCheckMinTokens = 500
 
 // judgeSpeed compares the lifetime decode rate of gen with the model's floor
 // once enough tokens give a stable reading.
@@ -37,7 +30,7 @@ func (c *Controller) judgeSpeed(gen int64, tp Throughput) {
 }
 
 func slowVerdict(d *store.Document, ev Event, f Facts) {
-	d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(slowHostDenyTTL)})
+	d.MachineDenylist = append(d.MachineDenylist, store.DenyEntry{MachineID: d.Instance.Offer.MachineID, Until: f.Now.Add(machineDenyTTL)})
 	recordSlowHost(d, f.Now)
 	d.Instance.SlowHost = &store.SlowHostVerdict{TokensPerSecond: ev.TokensPerSecond, Floor: f.Cfg.Model.MinDecodeTokensPerSecond, At: f.Now}
 }

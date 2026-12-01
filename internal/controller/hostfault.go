@@ -11,7 +11,9 @@ import (
 
 const (
 	hostBlockFaults = 3
-	hostBlockTTL    = 30 * 24 * time.Hour
+	hostBlockTTL    = 90 * 24 * time.Hour
+	// A machine that failed or ran slow once stays off for a month.
+	machineDenyTTL = 30 * 24 * time.Hour
 )
 
 var hostFaultOutcomes = []string{"failed_status", "deadline", "server_failed", "host_error", "boot_timeout"}

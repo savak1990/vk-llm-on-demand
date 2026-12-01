@@ -39,7 +39,7 @@ func TestSlowVerdictDenylistsWithoutStopping(t *testing.T) {
 		if v == nil || v.TokensPerSecond != 8 || v.Floor != 20 || !v.At.Equal(slowNow) {
 			t.Fatalf("%v: verdict = %+v", st, v)
 		}
-		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 157018 || !doc.MachineDenylist[0].Until.Equal(slowNow.Add(slowHostDenyTTL)) {
+		if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 157018 || !doc.MachineDenylist[0].Until.Equal(slowNow.Add(machineDenyTTL)) {
 			t.Fatalf("%v: denylist = %+v", st, doc.MachineDenylist)
 		}
 		if h, _ := hostRecord(doc, 134600); h.SlowInRow != 1 {

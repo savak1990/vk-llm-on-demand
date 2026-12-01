@@ -47,8 +47,8 @@ func TestRefusedOffersTryNextAtOnce(t *testing.T) {
 		t.Fatalf("denylist %+v, want machines 101 and 102", doc.MachineDenylist)
 	}
 	for i, e := range doc.MachineDenylist {
-		if e.MachineID != int64(101+i) || e.Until.Sub(t0) < time.Hour || e.Until.Sub(t0) > time.Hour+time.Second {
-			t.Fatalf("denylist[%d] = %+v, want machine %d until now+1h", i, e, 101+i)
+		if e.MachineID != int64(101+i) || e.Until.Sub(t0) < 30*24*time.Hour || e.Until.Sub(t0) > 30*24*time.Hour+time.Second {
+			t.Fatalf("denylist[%d] = %+v, want machine %d until now+30d", i, e, 101+i)
 		}
 	}
 	if doc.AttemptsThisHour.Count != 1 || doc.RefusedInRow != 0 {
