@@ -454,8 +454,8 @@ func TestSlowHostReplacedByDifferentMachine(t *testing.T) {
 		t.Fatalf("gen 1 outcome = %q, want slow_host", doc.Rentals[0].Outcome)
 	}
 	tVerdict := doc.Rentals[0].ReadyAt.Add(metricsPullInterval)
-	if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 42 || !doc.MachineDenylist[0].Until.Equal(tVerdict.Add(slowHostDenyTTL)) {
-		t.Fatalf("MachineDenylist = %+v, want {42, until %v}", doc.MachineDenylist, tVerdict.Add(slowHostDenyTTL))
+	if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 42 || !doc.MachineDenylist[0].Until.Equal(tVerdict.Add(machineDenyTTL)) {
+		t.Fatalf("MachineDenylist = %+v, want {42, until %v}", doc.MachineDenylist, tVerdict.Add(machineDenyTTL))
 	}
 	if h.prov.Calls("create") != 2 {
 		t.Fatalf("Calls(create) = %d, want 2", h.prov.Calls("create"))
@@ -1186,7 +1186,7 @@ func TestAC13_StartupTimeout(t *testing.T) {
 		t.Fatalf("create-1 op = %+v, want outcome deadline", op)
 	}
 	if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 42 ||
-		!doc.MachineDenylist[0].Until.Equal(t0.Add(900*time.Second).Add(time.Hour)) {
+		!doc.MachineDenylist[0].Until.Equal(t0.Add(900*time.Second).Add(30*24*time.Hour)) {
 		t.Fatalf("MachineDenylist = %+v, want {42, until t=4500}", doc.MachineDenylist)
 	}
 
@@ -1643,7 +1643,7 @@ func TestAC21_CASConflictStorm(t *testing.T) {
 // the backoff retries automatically once the hourly/backoff window allows.
 func TestAC22_TerminalStatus(t *testing.T) {
 	h := newHarness(t)
-	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"})
+	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"}, provider.Offer{ID: 12, MachineID: 43, Hourly: 650000, GPUName: "L40S"})
 	h.prov.SetStatusSequence(provider.InstanceID(1), provider.StatusExited, provider.StatusExited)
 	h.prov.FailDestroy(1)
 	beforeFailedStatus := testutil.ToFloat64(provisionAttemptsTotal.WithLabelValues("failed_status"))
@@ -2248,7 +2248,7 @@ func TestRentalRecordGoodStartAndStop(t *testing.T) {
 
 func TestRentalRecordFailedStatus(t *testing.T) {
 	h := newHarness(t)
-	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"})
+	h.prov.SetOffers(provider.Offer{ID: 11, MachineID: 42, Hourly: 600000, GPUName: "L40S"}, provider.Offer{ID: 12, MachineID: 43, Hourly: 650000, GPUName: "L40S"})
 	h.prov.SetStatusSequence(provider.InstanceID(1), provider.StatusExited, provider.StatusExited)
 	t0 := h.clk.Now().Add(time.Second)
 	h.Settle(t0)

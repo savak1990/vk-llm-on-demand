@@ -7,6 +7,7 @@ Adds the first controller-initiated replacement after Ready: until now every
 loss after Ready set desired STOPPED (ADR 0003 §5). Adds a slow-host counter
 next to the host-fault counter of [ADR 0024](0024-gpu-requirements-derived-from-model-profiles.md)
 with its own reset rule; the host block itself (3 faults, 30 days) is unchanged.
+The block lasts 90 days since [ADR 0028](0028-month-long-machine-denylist.md).
 
 ## Context
 

@@ -31,7 +31,7 @@ rents the same slow machine again (gen 10 on dev, 2026-11-30).
 
 - After 500 decoded tokens below the model's floor, the machine is denylisted
   for 30 days and the GPU is replaced as soon as nothing is in flight.
-- Three slow machines in a row on one host block the host for 30 days.
+- Three slow machines in a row on one host block the host for 90 days (ADR 0028).
 - The user sees why a replacement happens: in the held chat, in
   `vk-llm status`, in `vk-llm rentals`.
 
@@ -87,7 +87,7 @@ through config.
 | `config.model.minDecodeTokensPerSecond` | `VKLLM_MODEL_MIN_DECODE_TOKENS_PER_SECOND` | `0` (off) |
 
 Must be ≥ 0. `gitops/values.yaml` sets `20` under `model:`. Code constants:
-`slowCheckMinTokens = 500`, `slowHostDenyTTL = 30 days`, host slow limit `3`
+`slowCheckMinTokens = 500`, `machineDenyTTL = 30 days`, host slow limit `3`
 (the existing host-fault limit).
 
 ### Measurement and verdict
@@ -134,7 +134,7 @@ waits; the first scrape after the last request ends (≤ 15 s) replaces.
 ### Host slow counter
 
 `HostFault` gains `SlowInRow int`. A Ready does not reset it. At 3 the host is
-blocked with the existing `hostBlockTTL` (30 days) and its cache volumes are
+blocked with the existing `hostBlockTTL` (90 days since ADR 0028) and its cache volumes are
 released, as for faults.
 
 ### Visibility
@@ -161,7 +161,7 @@ released, as for faults.
   balance, attempts). (ADR 0027 §4, C-3)
 - R4. A stop, the idle deadline, or the maximum lifetime MUST win over a
   pending verdict. (ADR 0027 §5)
-- R5. Three slow verdicts in a row on one host MUST block it for 30 days; a
+- R5. Three slow verdicts in a row on one host MUST block it for 90 days; a
   Ready MUST NOT reset that count; a judged healthy rental MUST. (ADR 0027 §3)
 - R6. With the floor at 0 nothing in this spec MAY change behaviour.
 
@@ -193,7 +193,7 @@ released, as for faults.
   idle deadline first → normal idle stop.
 - AC6. A stored verdict survives a controller restart and still replaces.
 - AC7. Three verdicts on one host with a Ready between each → host blocked for
-  30 days.
+  90 days (ADR 0028).
 - AC8. Gateway: the progress line appears when the snapshot carries the
   reason. CLI: status suffix and `slow_host` outcome render.
 - AC9 (dev, live). Floor temporarily 200: a start, one long prompt → verdict,

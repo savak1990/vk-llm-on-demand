@@ -138,7 +138,7 @@ func TestOutbidBeforeReadyTriesNextOffer(t *testing.T) { // AC5
 			}
 			deny := false
 			for _, e := range doc.MachineDenylist {
-				if e.MachineID == 131 && e.Until.Sub(outbidSetAt) >= time.Hour-time.Minute && e.Until.Sub(outbidSetAt) <= time.Hour+time.Minute {
+				if e.MachineID == 131 && e.Until.Sub(outbidSetAt) >= 30*24*time.Hour-time.Minute && e.Until.Sub(outbidSetAt) <= 30*24*time.Hour+time.Minute {
 					deny = true
 				}
 			}
@@ -390,5 +390,30 @@ func TestTerminalStatusNotLoggedWhileDestroying(t *testing.T) {
 	}
 	if got := logs.lines(`"controller: terminal provider status"`); len(got) != 2 {
 		t.Fatalf("%d terminal status lines, want the 2 poll observations and none from reconcile during the destroy", len(got))
+	}
+}
+
+func TestFailedStatusDenylistsMachineForAMonth(t *testing.T) {
+	h := newHarness(t)
+	h.prov.SetOffers(offersOnMachines(2)...)
+	h.prov.SetStatusSequence(1, provider.StatusExited, provider.StatusExited)
+	h.worker.SetProbeSequence(ProbeLoading)
+	t0 := h.clk.Now()
+	if _, err := h.ctl.Start(context.Background()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	h.Settle(t0.Add(20 * time.Second))
+	doc, _, _ := h.store.Load(context.Background())
+	if len(doc.MachineDenylist) != 1 || doc.MachineDenylist[0].MachineID != 101 || doc.MachineDenylist[0].Until.Sub(t0) < 30*24*time.Hour {
+		t.Fatalf("denylist = %+v, want machine 101 for 30 days", doc.MachineDenylist)
+	}
+	if n := h.prov.Calls("create"); n != 2 || h.prov.LastCreate().OfferID != 22 {
+		t.Fatalf("creates %d last offer %d, want the retry on the other machine", n, h.prov.LastCreate().OfferID)
+	}
+}
+
+func TestHostBlockLastsNinetyDays(t *testing.T) {
+	if hostBlockTTL != 90*24*time.Hour {
+		t.Fatalf("hostBlockTTL = %v, want 90 days", hostBlockTTL)
 	}
 }
